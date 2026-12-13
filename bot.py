@@ -8,7 +8,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import sqlite3
 import time
 import unicodedata
 import urllib.error
@@ -67,37 +66,47 @@ def prima_frase(testo: str) -> str:
 
 
 class Archivio:
-    def __init__(self, percorso: str | Path):
-        self.conn = sqlite3.connect(str(percorso))
-        self.conn.row_factory = sqlite3.Row
-        self.conn.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS video (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                file_id TEXT NOT NULL,
-                file_unique_id TEXT NOT NULL UNIQUE,
-                prima_frase TEXT NOT NULL DEFAULT '',
-                descrizione TEXT NOT NULL DEFAULT '',
-                descrizione_norm TEXT NOT NULL DEFAULT '',
-                gruppo_id INTEGER,
-                message_id INTEGER,
-                media_group_id TEXT,
-                data INTEGER NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS ultimi_testi (
-                chat_id INTEGER PRIMARY KEY,
-                testo TEXT NOT NULL,
-                mittente_id INTEGER,
-                message_id INTEGER,
-                data INTEGER NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS meta (
-                chiave TEXT PRIMARY KEY,
-                valore TEXT NOT NULL
-            );
-            """
-        )
-        self.conn.commit()
+    """Archivio JSON (stato.json): video, ultimi testi e offset.
+
+    Scelto al posto di SQLite perché su GitHub Actions lo stato va
+    ricommittato nella repo a fine sessione: un JSON è testo, si committa
+    e si legge facilmente. Cresce piano (file_id + frasi, niente video).
+    Le righe sono dict con le stesse chiavi di prima.
+    """
+
+    def __init__(self, percorso: str | Path = ":memory:"):
+        self.percorso = None if str(percorso) == ":memory:" else Path(percorso)
+        self.video: list[dict] = []
+        self.ultimi_testi: dict[str, dict] = {}
+        self.meta: dict[str, str] = {}
+        self._prossimo_id = 1
+        self._sporco = False
+        if self.percorso and self.percorso.exists():
+            dati = json.loads(self.percorso.read_text(encoding="utf-8"))
+            self.video = dati.get("video", [])
+            self.ultimi_testi = dati.get("ultimi_testi", {})
+            self.meta = dati.get("meta", {})
+            self._prossimo_id = dati.get("prossimo_id", len(self.video) + 1)
+
+    def salva(self) -> None:
+        """Scrive stato.json in modo atomico, solo se qualcosa è cambiato."""
+        if not self.percorso or not self._sporco:
+            return
+        dati = {
+            "video": self.video,
+            "ultimi_testi": self.ultimi_testi,
+            "meta": self.meta,
+            "prossimo_id": self._prossimo_id,
+        }
+        temporaneo = self.percorso.with_suffix(self.percorso.suffix + ".tmp")
+        temporaneo.write_text(
+            json.dumps(dati, ensure_ascii=False, separators=(",", ":")),
+            encoding="utf-8")
+        temporaneo.replace(self.percorso)
+        self._sporco = False
+
+    def _segna(self) -> None:
+        self._sporco = True
 
     def salva_video(self, *, file_id, file_unique_id, descrizione, gruppo_id,
                     message_id, media_group_id, data) -> tuple[int, bool]:
@@ -107,77 +116,73 @@ class Archivio:
         la descrizione viene completata.
         """
         frase = prima_frase(descrizione)
-        esistente = self.conn.execute(
-            "SELECT id, descrizione FROM video WHERE file_unique_id = ?",
-            (file_unique_id,),
-        ).fetchone()
-        if esistente:
-            if descrizione and not esistente["descrizione"]:
-                self.conn.execute(
-                    "UPDATE video SET prima_frase=?, descrizione=?, descrizione_norm=? WHERE id=?",
-                    (frase, descrizione, normalizza(descrizione), esistente["id"]),
-                )
-                self.conn.commit()
-            return esistente["id"], False
-        cur = self.conn.execute(
-            """INSERT INTO video
-               (file_id, file_unique_id, prima_frase, descrizione, descrizione_norm,
-                gruppo_id, message_id, media_group_id, data)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (file_id, file_unique_id, frase, descrizione, normalizza(descrizione),
-             gruppo_id, message_id, media_group_id, data),
-        )
-        self.conn.commit()
-        return cur.lastrowid, True
+        for riga in self.video:
+            if riga["file_unique_id"] == file_unique_id:
+                if descrizione and not riga["descrizione"]:
+                    riga.update(prima_frase=frase, descrizione=descrizione,
+                                descrizione_norm=normalizza(descrizione))
+                    self._segna()
+                return riga["id"], False
+        riga = {
+            "id": self._prossimo_id,
+            "file_id": file_id,
+            "file_unique_id": file_unique_id,
+            "prima_frase": frase,
+            "descrizione": descrizione,
+            "descrizione_norm": normalizza(descrizione),
+            "gruppo_id": gruppo_id,
+            "message_id": message_id,
+            "media_group_id": media_group_id,
+            "data": data,
+        }
+        self._prossimo_id += 1
+        self.video.append(riga)
+        self._segna()
+        return riga["id"], True
 
     def completa_album(self, gruppo_id, media_group_id, descrizione) -> None:
         """Applica la descrizione agli altri video dello stesso album senza descrizione."""
         if not media_group_id or not descrizione:
             return
-        self.conn.execute(
-            """UPDATE video SET prima_frase=?, descrizione=?, descrizione_norm=?
-               WHERE gruppo_id=? AND media_group_id=? AND descrizione=''""",
-            (prima_frase(descrizione), descrizione, normalizza(descrizione),
-             gruppo_id, media_group_id),
-        )
-        self.conn.commit()
+        for riga in self.video:
+            if (riga["gruppo_id"] == gruppo_id
+                    and riga["media_group_id"] == media_group_id
+                    and not riga["descrizione"]):
+                riga.update(prima_frase=prima_frase(descrizione),
+                            descrizione=descrizione,
+                            descrizione_norm=normalizza(descrizione))
+                self._segna()
 
     def descrizione_album(self, gruppo_id, media_group_id) -> str:
         if not media_group_id:
             return ""
-        riga = self.conn.execute(
-            """SELECT descrizione FROM video
-               WHERE gruppo_id=? AND media_group_id=? AND descrizione<>''
-               ORDER BY id LIMIT 1""",
-            (gruppo_id, media_group_id),
-        ).fetchone()
-        return riga["descrizione"] if riga else ""
+        for riga in self.video:
+            if (riga["gruppo_id"] == gruppo_id
+                    and riga["media_group_id"] == media_group_id
+                    and riga["descrizione"]):
+                return riga["descrizione"]
+        return ""
 
     def ricorda_testo(self, chat_id, testo, mittente_id, message_id, data) -> None:
-        self.conn.execute(
-            """INSERT INTO ultimi_testi (chat_id, testo, mittente_id, message_id, data)
-               VALUES (?, ?, ?, ?, ?)
-               ON CONFLICT(chat_id) DO UPDATE SET testo=excluded.testo,
-                   mittente_id=excluded.mittente_id, message_id=excluded.message_id,
-                   data=excluded.data""",
-            (chat_id, testo, mittente_id, message_id, data),
-        )
-        self.conn.commit()
+        self.ultimi_testi[str(chat_id)] = {
+            "chat_id": chat_id, "testo": testo, "mittente_id": mittente_id,
+            "message_id": message_id, "data": data,
+        }
+        self._segna()
 
     def ultimo_testo(self, chat_id):
-        return self.conn.execute(
-            "SELECT * FROM ultimi_testi WHERE chat_id = ?", (chat_id,)
-        ).fetchone()
+        return self.ultimi_testi.get(str(chat_id))
 
-    def cerca(self, query: str, limite: int = 10) -> list[sqlite3.Row]:
+    def cerca(self, query: str, limite: int = 10) -> list[dict]:
         parole = normalizza(query).split()
         if not parole:
             return []
-        righe = self.conn.execute("SELECT * FROM video WHERE descrizione_norm <> ''").fetchall()
         risultati = []
         query_norm = " ".join(parole)
-        for riga in righe:
+        for riga in self.video:
             testo = riga["descrizione_norm"]
+            if not testo:
+                continue
             parole_testo = set(testo.split())
             if not all(p in parole_testo or p in testo for p in parole):
                 continue
@@ -190,30 +195,28 @@ class Archivio:
             punteggio += sum(10 for p in parole if p in set(frase_norm.split()))
             risultati.append((punteggio, riga["data"], riga["id"], riga))
         risultati.sort(key=lambda x: (x[0], x[1], x[2]), reverse=True)
-        return [r for *_ , r in risultati[:limite]]
+        return [r for *_, r in risultati[:limite]]
 
-    def ultimi(self, limite: int = 10) -> list[sqlite3.Row]:
-        return self.conn.execute(
-            "SELECT * FROM video ORDER BY data DESC, id DESC LIMIT ?", (limite,)
-        ).fetchall()
+    def ultimi(self, limite: int = 10) -> list[dict]:
+        return sorted(self.video, key=lambda r: (r["data"], r["id"]),
+                      reverse=True)[:limite]
 
     def per_id(self, video_id: int):
-        return self.conn.execute("SELECT * FROM video WHERE id = ?", (video_id,)).fetchone()
+        for riga in self.video:
+            if riga["id"] == video_id:
+                return riga
+        return None
 
     def quanti(self) -> int:
-        return self.conn.execute("SELECT COUNT(*) AS n FROM video").fetchone()["n"]
+        return len(self.video)
 
     def get_meta(self, chiave: str, default: str = "") -> str:
-        riga = self.conn.execute("SELECT valore FROM meta WHERE chiave=?", (chiave,)).fetchone()
-        return riga["valore"] if riga else default
+        return self.meta.get(chiave, default)
 
     def set_meta(self, chiave: str, valore: str) -> None:
-        self.conn.execute(
-            "INSERT INTO meta (chiave, valore) VALUES (?, ?) "
-            "ON CONFLICT(chiave) DO UPDATE SET valore=excluded.valore",
-            (chiave, valore),
-        )
-        self.conn.commit()
+        if self.meta.get(chiave) != valore:
+            self.meta[chiave] = valore
+            self._segna()
 
 
 def tg_chiamata(token: str, metodo: str, parametri: dict | None = None) -> dict:
@@ -453,12 +456,56 @@ class Bot:
                 self._messaggio(chat_id, "Questo video non è più in archivio.")
 
 
-def main():
+
+def esegui_sessione(bot, archivio, chiama_updates, *, secondi=None,
+                    orologio=time.monotonic, dormi=time.sleep):
+    """Polling getUpdates: infinito, oppure per `secondi` (sessione Actions).
+
+    chiama_updates(offset, timeout) -> lista update (mockabile nei test).
+    Lo stato viene salvato dopo ogni giro di update ricevuti e alla fine.
+    Ritorna il nuovo offset.
+    """
+    offset = int(archivio.get_meta("offset", "0") or 0)
+    scadenza = None if secondi is None else orologio() + secondi
+    while True:
+        if scadenza is not None:
+            rimanenti = scadenza - orologio()
+            if rimanenti <= 0:
+                break
+            timeout = max(1, min(50, int(rimanenti)))
+        else:
+            timeout = 50
+        try:
+            updates = chiama_updates(offset, timeout) or []
+        except (urllib.error.URLError, RuntimeError, TimeoutError) as errore:
+            print(f"getUpdates: {errore}; riprovo tra 5 secondi")
+            dormi(5 if scadenza is None else max(0, min(5, scadenza - orologio())))
+            continue
+        for update in updates:
+            offset = max(offset, update["update_id"] + 1)
+            try:
+                bot.gestisci_update(update)
+            except Exception as errore:
+                print(f"Errore su update {update.get('update_id')}: {errore}")
+        if updates:
+            archivio.set_meta("offset", str(offset))
+            archivio.salva()
+    archivio.salva()
+    return offset
+
+
+def main(argv=None):
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Bot cerca-video")
+    parser.add_argument("--sessione", type=int, default=None, metavar="SECONDI",
+                        help="ascolta per N secondi e poi esce (GitHub Actions)")
+    args = parser.parse_args(argv)
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     if not token:
         raise SystemExit("Manca TELEGRAM_BOT_TOKEN (vedi README.md).")
-    percorso_db = os.environ.get("DB_PATH", str(BASE / "archivio.db"))
-    archivio = Archivio(percorso_db)
+    percorso_stato = os.environ.get("STATO_PATH", str(BASE / "stato.json"))
+    archivio = Archivio(percorso_stato)
     bot = Bot(
         archivio,
         lambda metodo, parametri: tg_chiamata(token, metodo, parametri),
@@ -471,28 +518,21 @@ def main():
         tg_chiamata(token, "setMyCommands", {"commands": COMANDI})
     except Exception as errore:  # il menu non deve bloccare l'avvio
         print(f"setMyCommands fallito: {errore}")
-    offset = int(archivio.get_meta("offset", "0") or 0)
-    print("Bot avviato. Ctrl+C per fermarlo.")
-    while True:
-        try:
-            updates = tg_chiamata(token, "getUpdates", {
-                "offset": offset,
-                "timeout": 50,
-                "allowed_updates": ["message", "callback_query"],
-            }) or []
-        except (urllib.error.URLError, RuntimeError, TimeoutError) as errore:
-            print(f"getUpdates: {errore}; riprovo tra 5 secondi")
-            time.sleep(5)
-            continue
-        for update in updates:
-            offset = max(offset, update["update_id"] + 1)
-            try:
-                bot.gestisci_update(update)
-            except Exception as errore:
-                print(f"Errore su update {update.get('update_id')}: {errore}")
-        if updates:
-            archivio.set_meta("offset", str(offset))
-
+    if args.sessione:
+        print(f"Sessione di {args.sessione} secondi avviata.")
+    else:
+        print("Bot avviato. Ctrl+C per fermarlo.")
+    esegui_sessione(
+        bot, archivio,
+        lambda offset, timeout: tg_chiamata(token, "getUpdates", {
+            "offset": offset,
+            "timeout": timeout,
+            "allowed_updates": ["message", "callback_query"],
+        }),
+        secondi=args.sessione,
+    )
+    if args.sessione:
+        print(f"Sessione finita. Video in archivio: {archivio.quanti()}.")
 
 if __name__ == "__main__":
     main()

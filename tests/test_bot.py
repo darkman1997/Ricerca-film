@@ -1,9 +1,11 @@
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from bot import Archivio, Bot, normalizza, prima_frase  # noqa: E402
+from bot import Archivio, Bot, esegui_sessione, normalizza, prima_frase  # noqa: E402
 
 GRUPPO = -100123
 UTENTE = 42
@@ -221,6 +223,54 @@ class TestImportPrivato(Base):
                                            unique="imp2", data=T0 + 30))
         self.assertEqual(self.archivio.ultimi()[0]["prima_frase"],
                          "Descrizione scritta prima.")
+
+
+class TestStatoJsonESessione(Base):
+    def test_persistenza_su_file(self):
+        with tempfile.TemporaryDirectory() as cartella:
+            percorso = Path(cartella) / "stato.json"
+            archivio = Archivio(percorso)
+            bot = Bot(archivio, self._invia)
+            bot.gestisci_update(msg_testo("Il cane corre. Guardate", data=T0))
+            bot.gestisci_update(msg_video(data=T0 + 30))
+            archivio.set_meta("offset", "123")
+            archivio.salva()
+            dati = json.loads(percorso.read_text(encoding="utf-8"))
+            self.assertEqual(len(dati["video"]), 1)
+            ricaricato = Archivio(percorso)
+            self.assertEqual(ricaricato.quanti(), 1)
+            self.assertEqual(ricaricato.ultimi()[0]["prima_frase"], "Il cane corre.")
+            self.assertEqual(ricaricato.get_meta("offset"), "123")
+            self.assertEqual(ricaricato.ultimo_testo(GRUPPO)["testo"],
+                             "Il cane corre. Guardate")
+            # Gli id continuano senza collisioni dopo il ricaricamento.
+            nuovo_id, nuovo = ricaricato.salva_video(
+                file_id="f2", file_unique_id="u2", descrizione="Altro.",
+                gruppo_id=GRUPPO, message_id=2, media_group_id=None, data=T0 + 40)
+            self.assertTrue(nuovo)
+            self.assertEqual(nuovo_id, 2)
+
+    def test_sessione_limitata(self):
+        # Orologio finto: ogni giro avanza di 100 secondi, sessione da 250.
+        tempo = [0.0]
+        giri = []
+
+        def chiama_updates(offset, timeout):
+            giri.append((offset, timeout))
+            tempo[0] += 100
+            if len(giri) == 1:
+                update = msg_video(caption="Video di sessione.")
+                update["update_id"] = 7
+                return [update]
+            return []
+
+        offset = esegui_sessione(
+            self.bot, self.archivio, chiama_updates, secondi=250,
+            orologio=lambda: tempo[0], dormi=lambda _: None)
+        self.assertEqual(offset, 8)
+        self.assertEqual(self.archivio.quanti(), 1)
+        self.assertEqual(self.archivio.get_meta("offset"), "8")
+        self.assertTrue(all(t <= 50 for _, t in giri))
 
 
 if __name__ == "__main__":

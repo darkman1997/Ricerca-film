@@ -1,4 +1,4 @@
-# CercaVideo — bot Telegram
+# Ricerca film — bot Telegram (@Filmpertuttibot)
 
 Indicizza i video che arrivano in un gruppo Telegram associando a ciascuno la
 **prima frase della descrizione**, poi li ritrova in chat privata cercando
@@ -26,20 +26,36 @@ al gruppo e avviato. Per i video vecchi c'è l'**import manuale**: inoltrali
 al bot in chat privata (con la caption, oppure manda prima un messaggio di
 testo con la descrizione e subito dopo il video) e verranno archiviati.
 
-## Attivazione
+## Attivazione su GitHub Actions (consigliata)
 
-### 1. Crea il bot con BotFather
+Il bot gira a **sessioni concatenate** su GitHub Actions, come
+l'antidoppioni: ogni sessione ascolta per circa 7 minuti
+(`python bot.py --sessione 420`), salva l'archivio in `stato.json`
+ricommittandolo nella repo e rilancia subito il giro successivo. Un cron
+ogni 5 minuti fa da rete di sicurezza se la catena si interrompe.
 
-Su Telegram apri **@BotFather**, manda `/newbot`, scegli nome e username.
-BotFather ti dà un **token**: tienilo segreto, non incollarlo in chat o nel
-codice.
+Passi da fare una volta sola:
+
+### 1. Aggiungi il token come secret
+
+Su GitHub, nella repo **Ricerca-film**:
+**Settings → Secrets and variables → Actions → New repository secret**
+
+- Nome: `TELEGRAM_BOT_TOKEN`
+- Valore: il token che BotFather ti ha dato per @Filmpertuttibot
+
+Il token resta solo lì: non va nel codice e non va incollato in chat.
+(Facoltativo: nella scheda **Variables** puoi aggiungere `UTENTI_CONSENTITI`
+e `GRUPPI_CONSENTITI` con gli ID separati da virgola, per limitare chi può
+cercare e quali gruppi indicizzare.)
 
 ### 2. Disattiva la privacy mode (fondamentale)
 
-Di default un bot in un gruppo vede solo comandi e messaggi che lo menzionano:
-**non vedrebbe i video e le descrizioni**. Quindi, sempre con BotFather:
+Di default un bot in un gruppo vede solo comandi e messaggi che lo
+menzionano: **non vedrebbe i video e le descrizioni**. Su Telegram apri
+**@BotFather**:
 
-- `/setprivacy` → scegli il bot → **Disable**
+- `/setprivacy` → scegli @Filmpertuttibot → **Disable**
 
 In alternativa rendi il bot **amministratore del gruppo**: gli admin vedono
 tutti i messaggi anche con privacy attiva. Se disattivi la privacy *dopo*
@@ -48,10 +64,29 @@ abbia effetto.
 
 ### 3. Aggiungi il bot al gruppo
 
-Aggiungi il bot al gruppo da indicizzare. Da quel momento (con il bot in
-esecuzione) ogni nuovo video viene archiviato.
+Aggiungi **@Filmpertuttibot** al gruppo da indicizzare.
 
-### 4. Configura e avvia
+### 4. Avvia la prima sessione a mano
+
+Su GitHub: **Actions → Ricerca film → Run workflow**. Da lì la catena si
+mantiene da sola. Se una sessione fallisce (es. token sbagliato), il cron
+riprova ogni 5 minuti: controlla i log in Actions.
+
+### Limiti delle sessioni Actions
+
+- Tra la fine di una sessione e l'inizio della successiva ci sono **piccole
+  pause** (salvataggio stato + riavvio, di solito sotto il minuto): in quei
+  momenti il bot non risponde, ma gli update Telegram **non si perdono** —
+  vengono letti al giro dopo, perché l'offset è salvato in `stato.json`.
+  La ricerca quindi può rispondere con un po' di ritardo, non è istantanea.
+- Gli orari del cron GitHub **non sono garantiti**: se la catena si rompe,
+  la ripartenza può tardare più dei 5 minuti previsti. Gli update scadono
+  dopo circa 24 ore: un fermo più lungo farebbe perdere i video arrivati
+  nel frattempo.
+- L'archivio è `stato.json` nella repo (solo `file_id` e frasi, niente
+  video): cresce piano e fa da backup automatico.
+
+## Avvio locale (alternativa)
 
 Variabili d'ambiente (mai token nel codice):
 
@@ -60,21 +95,20 @@ Variabili d'ambiente (mai token nel codice):
 | `TELEGRAM_BOT_TOKEN` | sì | Token dato da BotFather |
 | `GRUPPI_CONSENTITI` | no | ID gruppi da indicizzare, separati da virgola (es. `-1001234567890`). Vuoto = tutti i gruppi in cui il bot è presente |
 | `UTENTI_CONSENTITI` | no | ID utenti che possono cercare in privato, separati da virgola. Vuoto = chiunque scriva al bot. **Consigliato impostarlo** |
-| `DB_PATH` | no | Percorso archivio SQLite (default `archivio.db` accanto a `bot.py`) |
+| `STATO_PATH` | no | Percorso archivio JSON (default `stato.json` accanto a `bot.py`) |
 | `FINESTRA_DESCRIZIONE_SECONDI` | no | Entro quanti secondi il messaggio precedente vale come descrizione (default `600`) |
 | `RICHIEDI_STESSO_MITTENTE` | no | `1` (default): il messaggio precedente deve essere dello stesso mittente del video. `0`: vale di chiunque |
-
-Avvio locale (Python 3, nessuna libreria da installare):
 
 ```bash
 export TELEGRAM_BOT_TOKEN="il-token-di-botfather"
 export UTENTI_CONSENTITI="il-tuo-id-telegram"
-python3 bot.py
+python3 bot.py            # ascolto continuo
+python3 bot.py --sessione 420   # una sessione da 7 minuti, poi esce
 ```
 
 Per scoprire il tuo ID utente e l'ID del gruppo puoi usare bot come
-@userinfobot, oppure leggere gli update grezzi; in alternativa lascia le
-liste vuote all'inizio e restringile dopo.
+@userinfobot; in alternativa lascia le liste vuote all'inizio e
+restringile dopo.
 
 ## Uso
 
@@ -96,18 +130,12 @@ Il menu dei comandi viene registrato automaticamente all'avvio
 
 ## Dove farlo girare
 
-La ricerca deve rispondere subito, quindi il processo deve essere **sempre
-attivo** (polling `getUpdates`):
-
-- **Host sempre acceso** (consigliato): un piccolo VPS, un Raspberry Pi o un
-  servizio tipo Railway/Fly.io. L'archivio SQLite resta sul disco della
-  macchina: fai un backup periodico di `archivio.db`.
-- **GitHub Actions a sessioni concatenate** (come gli altri tuoi bot):
-  possibile, ma tra una sessione e l'altra ci sono buchi in cui il bot non
-  risponde e — più grave — gli update Telegram scadono dopo circa 24 ore e
-  i video arrivati a bot spento potrebbero non essere mai indicizzati.
-  Inoltre l'archivio SQLite andrebbe salvato e ricommittato a ogni sessione.
-  Per questo bot l'host sempre acceso è nettamente più affidabile.
+- **GitHub Actions a sessioni concatenate** (impostazione attuale, vedi
+  sopra): gratis, archivio salvato nella repo, piccole pause tra una
+  sessione e l'altra.
+- **Host sempre acceso** (VPS, Raspberry Pi, Railway/Fly.io): risposte
+  istantanee, archivio `stato.json` sul disco della macchina (fai backup).
+  Stesso codice, basta `python3 bot.py` senza `--sessione`.
 
 Nota: il video non viene scaricato né copiato; in archivio c'è solo il
 `file_id` Telegram, con cui il bot rimanda il video originale. Se il video
@@ -122,4 +150,5 @@ python3 -m unittest discover -s tests -v
 Test offline con update finti e invio mockato: caption, messaggio
 precedente (stesso/altro mittente, troppo vecchio), prima frase
 (punteggiatura, a capo, link, emoji), album, deduplica, documenti video,
-ricerca, pulsanti callback, import privato e permessi.
+ricerca, pulsanti callback, import privato, permessi, persistenza
+JSON dello stato e sessione limitata.
