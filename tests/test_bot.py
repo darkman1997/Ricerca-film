@@ -1,0 +1,227 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from bot import Archivio, Bot, normalizza, prima_frase  # noqa: E402
+
+GRUPPO = -100123
+UTENTE = 42
+ALTRO = 99
+T0 = 1_700_000_000
+
+
+def msg_video(chat_id=GRUPPO, tipo="supergroup", mittente=UTENTE, data=T0,
+              caption=None, unique="u1", media_group=None, documento=False,
+              animazione=False):
+    m = {
+        "message_id": abs(hash(unique)) % 100000,
+        "date": data,
+        "chat": {"id": chat_id, "type": tipo},
+        "from": {"id": mittente},
+    }
+    if caption:
+        m["caption"] = caption
+    if media_group:
+        m["media_group_id"] = media_group
+    if animazione:
+        m["animation"] = {"file_id": "gif", "file_unique_id": unique}
+    elif documento:
+        m["document"] = {"file_id": "doc-" + unique, "file_unique_id": unique,
+                         "mime_type": "video/mp4", "file_name": "film.mp4"}
+    else:
+        m["video"] = {"file_id": "vid-" + unique, "file_unique_id": unique}
+    return {"message": m}
+
+
+def msg_testo(testo, chat_id=GRUPPO, tipo="supergroup", mittente=UTENTE, data=T0):
+    return {"message": {
+        "message_id": 1, "date": data,
+        "chat": {"id": chat_id, "type": tipo},
+        "from": {"id": mittente}, "text": testo,
+    }}
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.archivio = Archivio(":memory:")
+        self.chiamate = []
+        self.bot = Bot(self.archivio, self._invia)
+
+    def _invia(self, metodo, parametri):
+        self.chiamate.append((metodo, parametri))
+        return {}
+
+    def metodi(self):
+        return [m for m, _ in self.chiamate]
+
+    def ultimo_testo(self):
+        for metodo, p in reversed(self.chiamate):
+            if metodo == "sendMessage":
+                return p["text"]
+        return ""
+
+
+class TestPrimaFrase(unittest.TestCase):
+    def test_punteggiatura(self):
+        self.assertEqual(prima_frase("Il gatto sale sul tetto. Poi scende."),
+                         "Il gatto sale sul tetto.")
+        self.assertEqual(prima_frase("Che gol! Da vedere tutto"), "Che gol!")
+        self.assertEqual(prima_frase("Davvero? Sì"), "Davvero?")
+
+    def test_a_capo(self):
+        self.assertEqual(prima_frase("Prima riga senza punto\nSeconda riga"),
+                         "Prima riga senza punto")
+
+    def test_link_ed_emoji(self):
+        self.assertEqual(prima_frase("Guarda https://example.com/x il cane 🐶 corre. Fine"),
+                         "Guarda il cane 🐶 corre.")
+
+    def test_decimale_e_vuoto(self):
+        self.assertEqual(prima_frase("Versione 1.5 del video. Altro"),
+                         "Versione 1.5 del video.")
+        self.assertEqual(prima_frase(""), "")
+        self.assertEqual(prima_frase("  \n "), "")
+
+    def test_normalizza_accenti(self):
+        self.assertEqual(normalizza("Città perché LÀ"), "citta perche la")
+
+
+class TestIndicizzazione(Base):
+    def test_caption(self):
+        self.bot.gestisci_update(msg_video(caption="Il gatto sul tetto. Bellissimo"))
+        righe = self.archivio.ultimi()
+        self.assertEqual(len(righe), 1)
+        self.assertEqual(righe[0]["prima_frase"], "Il gatto sul tetto.")
+
+    def test_messaggio_precedente(self):
+        self.bot.gestisci_update(msg_testo("Il cane corre nel parco. Guardate", data=T0))
+        self.bot.gestisci_update(msg_video(data=T0 + 60))
+        self.assertEqual(self.archivio.ultimi()[0]["prima_frase"],
+                         "Il cane corre nel parco.")
+
+    def test_precedente_troppo_vecchio(self):
+        self.bot.gestisci_update(msg_testo("Vecchia descrizione.", data=T0))
+        self.bot.gestisci_update(msg_video(data=T0 + 3600))
+        self.assertEqual(self.archivio.ultimi()[0]["descrizione"], "")
+
+    def test_precedente_altro_mittente(self):
+        self.bot.gestisci_update(msg_testo("Descrizione di un altro.", mittente=ALTRO, data=T0))
+        self.bot.gestisci_update(msg_video(mittente=UTENTE, data=T0 + 60))
+        self.assertEqual(self.archivio.ultimi()[0]["descrizione"], "")
+
+    def test_caption_vince_sul_precedente(self):
+        self.bot.gestisci_update(msg_testo("Testo prima.", data=T0))
+        self.bot.gestisci_update(msg_video(caption="Caption vera.", data=T0 + 10))
+        self.assertEqual(self.archivio.ultimi()[0]["prima_frase"], "Caption vera.")
+
+    def test_dedup(self):
+        self.bot.gestisci_update(msg_video(caption="Uno.", unique="dup"))
+        self.bot.gestisci_update(msg_video(caption="Uno.", unique="dup", data=T0 + 5))
+        self.assertEqual(self.archivio.quanti(), 1)
+
+    def test_album_caption_su_un_elemento(self):
+        self.bot.gestisci_update(msg_video(unique="a1", media_group="alb", data=T0))
+        self.bot.gestisci_update(msg_video(unique="a2", media_group="alb", data=T0 + 1,
+                                           caption="Tramonto sul mare. Album"))
+        self.bot.gestisci_update(msg_video(unique="a3", media_group="alb", data=T0 + 2))
+        frasi = {r["file_unique_id"]: r["prima_frase"] for r in self.archivio.ultimi()}
+        self.assertEqual(frasi, {"a1": "Tramonto sul mare.",
+                                 "a2": "Tramonto sul mare.",
+                                 "a3": "Tramonto sul mare."})
+
+    def test_documento_video_e_animazione_esclusa(self):
+        self.bot.gestisci_update(msg_video(unique="doc", documento=True, caption="Film."))
+        self.bot.gestisci_update(msg_video(unique="gif", animazione=True, caption="Gif."))
+        self.assertEqual(self.archivio.quanti(), 1)
+
+    def test_gruppo_non_consentito(self):
+        bot = Bot(self.archivio, self._invia, gruppi_consentiti={-999})
+        bot.gestisci_update(msg_video(caption="Ignorato."))
+        self.assertEqual(self.archivio.quanti(), 0)
+
+
+class TestRicerca(Base):
+    def setUp(self):
+        super().setUp()
+        self.bot.gestisci_update(msg_video(unique="v1", caption="Il gatto sul tetto della città."))
+        self.bot.gestisci_update(msg_video(unique="v2", caption="Il cane nel parco.", data=T0 + 10))
+        self.bot.gestisci_update(msg_video(unique="v3", caption="Gatto e cane insieme.", data=T0 + 20))
+        self.chiamate.clear()
+
+    def privato(self, testo, mittente=UTENTE):
+        self.bot.gestisci_update(msg_testo(testo, chat_id=mittente, tipo="private",
+                                           mittente=mittente, data=T0 + 100))
+
+    def test_ricerca_singola_manda_video(self):
+        self.privato("/cerca tetto")
+        self.assertIn("sendVideo", self.metodi())
+        video = [p for m, p in self.chiamate if m == "sendVideo"][0]
+        self.assertEqual(video["video"], "vid-v1")
+        self.assertEqual(video["caption"], "Il gatto sul tetto della città.")
+
+    def test_ricerca_testo_libero_e_accenti(self):
+        self.privato("citta gatto")
+        self.assertIn("sendVideo", self.metodi())
+
+    def test_piu_risultati_pulsanti_e_callback(self):
+        self.privato("gatto")
+        messaggio = [p for m, p in self.chiamate if m == "sendMessage"][0]
+        pulsanti = messaggio["reply_markup"]["inline_keyboard"]
+        self.assertEqual(len(pulsanti), 2)
+        callback_data = pulsanti[0][0]["callback_data"]
+        self.chiamate.clear()
+        self.bot.gestisci_update({"callback_query": {
+            "id": "cb1", "from": {"id": UTENTE}, "data": callback_data,
+            "message": {"chat": {"id": UTENTE, "type": "private"}},
+        }})
+        self.assertIn("answerCallbackQuery", self.metodi())
+        self.assertIn("sendVideo", self.metodi())
+
+    def test_nessun_risultato(self):
+        self.privato("/cerca astronave")
+        self.assertIn("Nessun video trovato", self.ultimo_testo())
+        self.assertNotIn("sendVideo", self.metodi())
+
+    def test_tutte_le_parole(self):
+        self.privato("gatto parco")  # nessun video ha entrambe
+        self.assertIn("Nessun video trovato", self.ultimo_testo())
+
+    def test_comandi(self):
+        self.privato("/quanti")
+        self.assertIn("3 video", self.ultimo_testo())
+        self.chiamate.clear()
+        self.privato("/ultimi")
+        messaggio = [p for m, p in self.chiamate if m == "sendMessage"][0]
+        self.assertEqual(len(messaggio["reply_markup"]["inline_keyboard"]), 3)
+        self.privato("/start")
+        self.assertIn("/cerca", self.ultimo_testo())
+
+    def test_utente_non_consentito(self):
+        bot = Bot(self.archivio, self._invia, utenti_consentiti={UTENTE})
+        bot.gestisci_update(msg_testo("gatto", chat_id=ALTRO, tipo="private",
+                                      mittente=ALTRO, data=T0 + 100))
+        self.assertIn("Non sei autorizzato", self.ultimo_testo())
+        self.assertNotIn("sendVideo", self.metodi())
+
+
+class TestImportPrivato(Base):
+    def test_inoltro_con_caption(self):
+        update = msg_video(chat_id=UTENTE, tipo="private", unique="imp1",
+                           caption="Video importato a mano.")
+        update["message"]["forward_origin"] = {"type": "channel"}
+        self.bot.gestisci_update(update)
+        self.assertEqual(self.archivio.quanti(), 1)
+        self.assertIn("importato", self.ultimo_testo())
+
+    def test_messaggio_precedente_in_privato(self):
+        self.bot.gestisci_update(msg_testo("Descrizione scritta prima.",
+                                           chat_id=UTENTE, tipo="private", data=T0))
+        self.bot.gestisci_update(msg_video(chat_id=UTENTE, tipo="private",
+                                           unique="imp2", data=T0 + 30))
+        self.assertEqual(self.archivio.ultimi()[0]["prima_frase"],
+                         "Descrizione scritta prima.")
+
+
+if __name__ == "__main__":
+    unittest.main()
