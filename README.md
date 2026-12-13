@@ -43,6 +43,26 @@ Vengono indicizzati i **video** e i **documenti video** (mp4, mkv, ecc.);
 le GIF/animazioni sono escluse. I doppioni (stesso video rimandato) non
 vengono duplicati in archivio.
 
+### Cartelle (topic del gruppo)
+
+Ogni video sta nella sua **cartella**, cioè il topic del gruppo forum
+dove è stato pubblicato (`Serie tv`, `Film natalizi`, `Film Horror`,
+`Anime sub ita`, `Cartoni`…): il nome del topic viene catturato dai
+messaggi di servizio del forum; finché il nome non è noto la cartella
+si chiama provvisoriamente `Topic <id>` e si aggiorna da sola quando il
+nome arriva. I video senza topic (e quelli indicizzati prima di questa
+funzione) stanno in `Senza cartella`.
+
+In privato: **`/cartelle`** elenca le cartelle con il numero di video e
+pulsanti per sfogliare gli ultimi titoli di ciascuna; la ricerca resta
+globale e mostra la cartella di ogni risultato, e si può limitare a una
+cartella con **`/cerca Film natalizi: grinch`**.
+
+Per l'import privato (vecchi film inoltrati a mano o dal lettore
+cronologia) la cartella si indica con un messaggio marcatore prima dei
+video: **`#cartella Serie tv`** — i video importati dopo vanno in quella
+cartella finché non arriva un altro marcatore.
+
 ## Nel gruppo è invisibile
 
 Nel gruppo il bot **non si vede e non si sente**: indicizza in silenzio,
@@ -161,6 +181,8 @@ In chat privata col bot:
 - Se c'è **un solo** risultato, il bot manda subito il video con la prima
   frase come caption. Se ce ne sono **più**, mostra una lista con pulsanti
   per scegliere. Se **nessuno**, lo dice chiaramente.
+- `/cartelle` — cartelle (topic) con conteggi e pulsanti per sfogliarle.
+- `/cerca Film natalizi: grinch` — cerca solo in quella cartella.
 - `/ultimi` — ultimi 10 video indicizzati, con pulsanti.
 - `/quanti` — numero di video in archivio.
 - `/aiuto` — riepilogo comandi.

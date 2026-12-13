@@ -557,5 +557,117 @@ class TestEpisodiAnime(Base):
             self.assertNotIn("TRAMA", percorso.read_text(encoding="utf-8"))
 
 
+class TestCartelle(Base):
+    def topic(self, thread, nome, data=T0):
+        return {"message": {
+            "message_id": 1, "date": data, "message_thread_id": thread,
+            "chat": {"id": GRUPPO, "type": "supergroup"},
+            "from": {"id": UTENTE},
+            "forum_topic_created": {"name": nome, "icon_color": 1},
+        }}
+
+    def privato(self, testo):
+        self.bot.gestisci_update(msg_testo(
+            testo, chat_id=UTENTE, tipo="private", data=T0 + 100))
+
+    def test_topic_nome_da_servizio_e_cartella(self):
+        self.bot.gestisci_update(self.topic(10, "Serie tv"))
+        self.bot.gestisci_update(msg_video(caption="Full Monty 1x8.",
+                                           unique="s1", thread=10, data=T0 + 5))
+        self.bot.gestisci_update(self.topic(20, "Film natalizi"))
+        self.bot.gestisci_update(msg_video(caption="Il Grinch (2018).",
+                                           unique="n1", thread=20, data=T0 + 6))
+        self.assertEqual(self.archivio.cartelle(),
+                         [("Film natalizi", 1), ("Serie tv", 1)])
+        self.assertEqual(
+            self.archivio.per_cartella("Serie tv")[0]["prima_frase"],
+            "Full Monty 1x8.")
+        self.assertEqual(self.chiamate, [])  # invisibile nel gruppo
+
+    def test_topic_sconosciuto_provvisorio_poi_nome(self):
+        self.bot.gestisci_update(msg_video(caption="Film horror.",
+                                           unique="h1", thread=30, data=T0))
+        self.assertEqual(self.archivio.cartelle(), [("Topic 30", 1)])
+        self.bot.gestisci_update(self.topic(30, "Film Horror", data=T0 + 10))
+        self.assertEqual(self.archivio.cartelle(), [("Film Horror", 1)])
+
+    def test_senza_thread_e_vecchi_record_senza_cartella(self):
+        self.bot.gestisci_update(msg_video(caption="Senza topic.", unique="x1"))
+        self.archivio.video.append({
+            "id": 99, "file_id": "f", "file_unique_id": "vecchio",
+            "prima_frase": "Vecchio film", "gruppo_id": GRUPPO,
+            "message_id": 1, "media_group_id": None, "data": T0})
+        self.assertEqual(self.archivio.cartelle(), [("Senza cartella", 2)])
+
+    def test_marcatore_import_privato(self):
+        self.privato("#cartella Anime sub ita")
+        self.assertIn("Anime sub ita", self.ultimo_testo())
+        self.bot.gestisci_update(msg_foto(
+            caption=CAPTION_ICEBLADE, chat_id=UTENTE, tipo="private", data=T0))
+        self.bot.gestisci_update(msg_video(
+            caption="1x01", chat_id=UTENTE, tipo="private",
+            unique="imp-ep", data=T0 + 5))
+        riga = self.archivio.ultimi()[0]
+        self.assertEqual(riga["categoria"], "Anime sub ita")
+        self.assertEqual(riga["prima_frase"], f"{TITOLO_ICEBLADE} 1x01")
+        # Cambio marcatore: i prossimi import cambiano cartella.
+        self.privato("#cartella Cartoni")
+        self.bot.gestisci_update(msg_video(
+            caption="Il Grinch (2018).", chat_id=UTENTE, tipo="private",
+            unique="imp-grinch", data=T0 + 10))
+        self.assertEqual(self.archivio.ultimi()[0]["categoria"], "Cartoni")
+
+    def test_comando_cartelle_e_callback(self):
+        self.bot.gestisci_update(self.topic(10, "Serie tv"))
+        self.bot.gestisci_update(msg_video(caption="Serie A.", unique="a",
+                                           thread=10, data=T0 + 1))
+        self.bot.gestisci_update(msg_video(caption="Serie B.", unique="b",
+                                           thread=10, data=T0 + 2))
+        self.chiamate.clear()
+        self.privato("/cartelle")
+        messaggio = [p for m, p in self.chiamate if m == "sendMessage"][0]
+        pulsanti = messaggio["reply_markup"]["inline_keyboard"]
+        self.assertEqual(pulsanti[0][0]["text"], "📁 Serie tv (2)")
+        self.chiamate.clear()
+        self.bot.gestisci_update({"callback_query": {
+            "id": "cb-cart", "from": {"id": UTENTE},
+            "data": pulsanti[0][0]["callback_data"],
+            "message": {"chat": {"id": UTENTE, "type": "private"}},
+        }})
+        messaggio = [p for m, p in self.chiamate if m == "sendMessage"][0]
+        self.assertIn("Serie tv", messaggio["text"])
+        self.assertEqual(
+            len(messaggio["reply_markup"]["inline_keyboard"]), 2)
+
+    def test_ricerca_mostra_cartella_e_filtro(self):
+        self.bot.gestisci_update(self.topic(20, "Film natalizi"))
+        self.bot.gestisci_update(msg_video(caption="Grinch a Natale.",
+                                           unique="g1", thread=20, data=T0 + 1))
+        self.bot.gestisci_update(msg_video(caption="Grinch horror.",
+                                           unique="g2", thread=30, data=T0 + 2))
+        self.chiamate.clear()
+        self.privato("/cerca grinch")
+        self.assertIn("📁 Film natalizi", self.ultimo_testo())
+        self.chiamate.clear()
+        self.privato("/cerca Film natalizi: grinch")
+        video = [p for m, p in self.chiamate if m == "sendVideo"]
+        self.assertEqual(len(video), 1)
+        self.assertEqual(video[0]["video"], "vid-g1")
+        self.assertIn("📁 Film natalizi", video[0]["caption"])
+
+    def test_cartelle_persistite(self):
+        with tempfile.TemporaryDirectory() as cartella:
+            percorso = Path(cartella) / "stato.json"
+            archivio = Archivio(percorso)
+            bot = Bot(archivio, self._invia)
+            bot.gestisci_update(self.topic(10, "Serie tv"))
+            bot.gestisci_update(msg_video(caption="Serie A.", unique="p",
+                                          thread=10, data=T0 + 1))
+            archivio.salva()
+            ricaricato = Archivio(percorso)
+            self.assertEqual(ricaricato.cartelle(), [("Serie tv", 1)])
+            self.assertEqual(ricaricato.nome_topic(GRUPPO, 10), "Serie tv")
+
+
 if __name__ == "__main__":
     unittest.main()

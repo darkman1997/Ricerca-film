@@ -19,10 +19,16 @@ ESTENSIONI_VIDEO = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"}
 COMANDI = [
     {"command": "start", "description": "Avvia il bot e mostra come usarlo"},
     {"command": "cerca", "description": "Cerca un video per descrizione"},
+    {"command": "cartelle", "description": "Sfoglia i video per cartella (topic)"},
     {"command": "ultimi", "description": "Mostra gli ultimi video indicizzati"},
     {"command": "quanti", "description": "Quanti video ci sono in archivio"},
     {"command": "aiuto", "description": "Mostra l'aiuto"},
 ]
+SENZA_CARTELLA = "Senza cartella"
+# Marcatore import privato (lettore cronologia): un messaggio di testo
+# "#cartella Serie tv" prima dei video importati dice al bot in quale
+# cartella metterli, finché non arriva un altro marcatore.
+_PATTERN_CARTELLA = re.compile(r"^#cartella\s+(.+)$", re.IGNORECASE)
 # Nel gruppo il bot deve essere invisibile: il menu comandi esiste solo
 # nelle chat private. Gli altri scope vengono ripuliti all'avvio, così
 # sparisce anche un eventuale menu registrato in precedenza (scope di
@@ -147,6 +153,12 @@ class Archivio:
         # dopo la scheda, 1x02/1x03 ereditano il titolo anche se il
         # messaggio precedente è il video dell'episodio prima.
         self.titoli_correnti: dict[str, dict] = {}
+        # Cartelle = topic del gruppo forum: nome per chat+thread,
+        # registro id->nome per i pulsanti, e cartella corrente
+        # dell'import privato (marcatore #cartella) per chat+mittente.
+        self.nomi_topic: dict[str, str] = {}
+        self.cartelle_nomi: dict[str, str] = {}
+        self.cartelle_import: dict[str, dict] = {}
         self.meta: dict[str, str] = {}
         self._prossimo_id = 1
         self._sporco = False
@@ -155,6 +167,9 @@ class Archivio:
             self.video = dati.get("video", [])
             self.ultimi_testi = dati.get("ultimi_testi", {})
             self.titoli_correnti = dati.get("titoli_correnti", {})
+            self.nomi_topic = dati.get("nomi_topic", {})
+            self.cartelle_nomi = dati.get("cartelle_nomi", {})
+            self.cartelle_import = dati.get("cartelle_import", {})
             self.meta = dati.get("meta", {})
             self._prossimo_id = dati.get("prossimo_id", len(self.video) + 1)
             self._ripulisci_descrizioni_intere()
@@ -196,6 +211,9 @@ class Archivio:
             "video": self.video,
             "ultimi_testi": self.ultimi_testi,
             "titoli_correnti": self.titoli_correnti,
+            "nomi_topic": self.nomi_topic,
+            "cartelle_nomi": self.cartelle_nomi,
+            "cartelle_import": self.cartelle_import,
             "meta": self.meta,
             "prossimo_id": self._prossimo_id,
         }
@@ -209,21 +227,115 @@ class Archivio:
     def _segna(self) -> None:
         self._sporco = True
 
+    # -- cartelle (topic) -------------------------------------------------
+    @staticmethod
+    def _categoria_pulita(categoria) -> str:
+        nome = re.sub(r"\s+", " ", (categoria or "")).strip()[:80]
+        return nome or SENZA_CARTELLA
+
+    def categoria_video(self, riga) -> str:
+        """Cartella del video; i vecchi record senza campo: Senza cartella."""
+        categoria = self._categoria_pulita(riga.get("categoria"))
+        if categoria.startswith("Topic "):
+            # Nome provvisorio: se nel frattempo il nome vero è arrivato
+            # (messaggio di servizio forum), mostra quello.
+            vero = self.nomi_topic.get(
+                f"{riga.get('gruppo_id')}:{riga.get('thread_id')}")
+            if vero:
+                return vero
+        return categoria
+
+    def registra_nome_topic(self, chat_id, thread_id, nome) -> None:
+        nome = self._categoria_pulita(nome)
+        if thread_id is None or nome == SENZA_CARTELLA:
+            return
+        chiave = f"{chat_id}:{thread_id}"
+        if self.nomi_topic.get(chiave) != nome:
+            self.nomi_topic[chiave] = nome
+            self._segna()
+        # Aggiorna i video già indicizzati in quel topic col nome
+        # provvisorio "Topic <id>".
+        for riga in self.video:
+            if (riga.get("gruppo_id") == chat_id
+                    and riga.get("thread_id") == thread_id
+                    and riga.get("categoria") != nome):
+                riga["categoria"] = nome
+                self._segna()
+
+    def nome_topic(self, chat_id, thread_id) -> str:
+        if thread_id is None:
+            return SENZA_CARTELLA
+        return self.nomi_topic.get(f"{chat_id}:{thread_id}",
+                                   f"Topic {thread_id}")
+
+    def ricorda_cartella_import(self, chat_id, mittente_id, categoria, data):
+        self.cartelle_import[f"{chat_id}:{mittente_id}"] = {
+            "categoria": self._categoria_pulita(categoria), "data": data,
+        }
+        self._segna()
+
+    def cartella_import(self, chat_id, mittente_id) -> str:
+        voce = self.cartelle_import.get(f"{chat_id}:{mittente_id}") or {}
+        return self._categoria_pulita(voce.get("categoria"))
+
+    def id_cartella(self, nome: str) -> int:
+        """Id stabile per i pulsanti (i nomi possono essere lunghi)."""
+        nome = self._categoria_pulita(nome)
+        if nome == SENZA_CARTELLA:
+            return 0
+        for chiave, valore in self.cartelle_nomi.items():
+            if valore == nome:
+                return int(chiave)
+        nuovo = max([int(k) for k in self.cartelle_nomi] or [0]) + 1
+        self.cartelle_nomi[str(nuovo)] = nome
+        self._segna()
+        return nuovo
+
+    def nome_cartella_da_id(self, cartella_id: int) -> str:
+        if cartella_id == 0:
+            return SENZA_CARTELLA
+        return self.cartelle_nomi.get(str(cartella_id), "")
+
+    def cartelle(self) -> list[tuple[str, int]]:
+        """(nome, quanti video) per cartella, più piene prima."""
+        conteggi: dict[str, int] = {}
+        for riga in self.video:
+            nome = self.categoria_video(riga)
+            conteggi[nome] = conteggi.get(nome, 0) + 1
+        return sorted(conteggi.items(),
+                      key=lambda x: (-x[1], normalizza(x[0])))
+
+    def per_cartella(self, nome: str, limite: int = 10) -> list[dict]:
+        righe = [r for r in self.video if self.categoria_video(r) == nome]
+        return sorted(righe, key=lambda r: (r["data"], r["id"]),
+                      reverse=True)[:limite]
+
     def salva_video(self, *, file_id, file_unique_id, descrizione, gruppo_id,
                     message_id, media_group_id, data,
-                    frase_pronta=False) -> tuple[int, bool]:
+                    frase_pronta=False, categoria=None,
+                    thread_id=None) -> tuple[int, bool]:
         """Ritorna (id, nuovo). Deduplica per file_unique_id.
 
         Se il video era già presente senza prima frase e ora ne ha una,
-        viene completata. Della descrizione si salva solo la prima frase.
+        viene completata; idem per la cartella se era sconosciuta.
+        Della descrizione si salva solo la prima frase.
         """
         # frase_pronta: descrizione già ridotta a prima frase (es.
         # "<titolo> 1x01"), non va ri-tagliata alla punteggiatura.
         frase = descrizione.strip()[:300] if frase_pronta else prima_frase(descrizione)
+        categoria = self._categoria_pulita(categoria)
         for riga in self.video:
             if riga["file_unique_id"] == file_unique_id:
                 if frase and not riga.get("prima_frase"):
                     riga["prima_frase"] = frase
+                    self._segna()
+                attuale = self.categoria_video(riga)
+                if categoria != SENZA_CARTELLA and (
+                        attuale == SENZA_CARTELLA
+                        or attuale.startswith("Topic ")):
+                    riga["categoria"] = categoria
+                    if thread_id is not None:
+                        riga["thread_id"] = thread_id
                     self._segna()
                 return riga["id"], False
         riga = {
@@ -231,6 +343,8 @@ class Archivio:
             "file_id": file_id,
             "file_unique_id": file_unique_id,
             "prima_frase": frase,
+            "categoria": categoria,
+            "thread_id": thread_id,
             "gruppo_id": gruppo_id,
             "message_id": message_id,
             "media_group_id": media_group_id,
@@ -242,17 +356,21 @@ class Archivio:
         return riga["id"], True
 
     def completa_album(self, gruppo_id, media_group_id, descrizione,
-                       frase_pronta=False) -> None:
-        """Applica la prima frase agli altri video dello stesso album senza."""
+                       frase_pronta=False, categoria=None) -> None:
+        """Applica prima frase (e cartella) agli altri video dell'album."""
         if not media_group_id or not descrizione:
             return
         for riga in self.video:
             if (riga["gruppo_id"] == gruppo_id
-                    and riga["media_group_id"] == media_group_id
-                    and not riga.get("prima_frase")):
-                riga["prima_frase"] = (descrizione.strip()[:300] if frase_pronta
-                                       else prima_frase(descrizione))
-                self._segna()
+                    and riga["media_group_id"] == media_group_id):
+                if not riga.get("prima_frase"):
+                    riga["prima_frase"] = (
+                        descrizione.strip()[:300] if frase_pronta
+                        else prima_frase(descrizione))
+                    self._segna()
+                if categoria and self.categoria_video(riga) == SENZA_CARTELLA:
+                    riga["categoria"] = self._categoria_pulita(categoria)
+                    self._segna()
 
     def descrizione_album(self, gruppo_id, media_group_id) -> str:
         if not media_group_id:
@@ -305,13 +423,16 @@ class Archivio:
         return self.titoli_correnti.get(
             self._chiave_titolo(chat_id, thread_id, mittente_id))
 
-    def cerca(self, query: str, limite: int = 10) -> list[dict]:
+    def cerca(self, query: str, limite: int = 10,
+              categoria: str | None = None) -> list[dict]:
         parole = normalizza(query).split()
         if not parole:
             return []
         risultati = []
         query_norm = " ".join(parole)
         for riga in self.video:
+            if categoria and self.categoria_video(riga) != categoria:
+                continue
             # Si cerca solo nella prima frase salvata (il titolo):
             # la trama non è in archivio e non è cercabile.
             frase_norm = normalizza(riga.get("prima_frase", ""))
@@ -394,18 +515,39 @@ class Bot:
         return self.invia("sendMessage", parametri)
 
     def _manda_video(self, chat_id, riga):
+        caption = riga["prima_frase"] or "Video senza descrizione"
+        categoria = self.archivio.categoria_video(riga)
+        if categoria != SENZA_CARTELLA:
+            caption += f"\n📁 {categoria}"
         return self.invia("sendVideo", {
             "chat_id": chat_id,
             "video": riga["file_id"],
-            "caption": riga["prima_frase"] or "Video senza descrizione",
+            "caption": caption,
         })
 
-    def _lista(self, chat_id, righe, titolo):
+    def _lista(self, chat_id, righe, titolo, mostra_cartella=False):
         pulsanti = []
+        righe_testo = [titolo]
         for i, riga in enumerate(righe, 1):
             etichetta = f"{i}. {riga['prima_frase'] or 'Senza descrizione'}"[:60]
             pulsanti.append([{"text": etichetta, "callback_data": f"video:{riga['id']}"}])
-        self._messaggio(chat_id, titolo, pulsanti)
+            if mostra_cartella:
+                righe_testo.append(
+                    f"{i}. {riga['prima_frase'] or 'Senza descrizione'}"
+                    f" — 📁 {self.archivio.categoria_video(riga)}")
+        self._messaggio(chat_id, "\n".join(righe_testo), pulsanti)
+
+    def _mostra_cartelle(self, chat_id):
+        cartelle = self.archivio.cartelle()
+        if not cartelle:
+            self._messaggio(chat_id, "Archivio vuoto: nessuna cartella finora.")
+            return
+        pulsanti = [[{
+            "text": f"📁 {nome} ({quanti})"[:60],
+            "callback_data": f"cartella:{self.archivio.id_cartella(nome)}",
+        }] for nome, quanti in cartelle]
+        self._messaggio(chat_id, "Le tue cartelle: tocca una per vedere "
+                                 "gli ultimi titoli.", pulsanti)
 
     # -- ricerca ----------------------------------------------------------
     def cerca_e_rispondi(self, chat_id, query):
@@ -413,18 +555,30 @@ class Bot:
         if not query:
             self._messaggio(chat_id, "Scrivi cosa cercare, es. /cerca gatto sul tetto")
             return
-        risultati = self.archivio.cerca(query)
+        # Filtro cartella facoltativo: "/cerca Film natalizi: grinch"
+        categoria = None
+        if ":" in query:
+            prefisso, _, resto = query.partition(":")
+            for nome, _ in self.archivio.cartelle():
+                if normalizza(nome) == normalizza(prefisso) and resto.strip():
+                    categoria, query = nome, resto.strip()
+                    break
+        risultati = self.archivio.cerca(query, categoria=categoria)
+        dove = f" nella cartella «{categoria}»" if categoria else ""
         if not risultati:
             self._messaggio(
                 chat_id,
-                f"Nessun video trovato per «{query}». "
+                f"Nessun video trovato per «{query}»{dove}. "
                 "Prova con altre parole della descrizione.",
             )
         elif len(risultati) == 1:
             self._manda_video(chat_id, risultati[0])
         else:
-            self._lista(chat_id, risultati,
-                        f"Ho trovato {len(risultati)} video per «{query}». Quale vuoi?")
+            self._lista(
+                chat_id, risultati,
+                f"Ho trovato {len(risultati)} video per «{query}»{dove}. "
+                "Quale vuoi?",
+                mostra_cartella=categoria is None)
 
     # -- indicizzazione ---------------------------------------------------
     @staticmethod
@@ -535,12 +689,21 @@ class Bot:
     def _descrizione_per(self, messaggio, chat_id):
         return self._frase_per(messaggio, chat_id)
 
-    def _indicizza(self, messaggio, chat_id):
+    def _categoria_per(self, messaggio, chat_id, tipo_chat) -> str:
+        """Cartella del video: topic nel gruppo, marcatore in privato."""
+        if tipo_chat in ("group", "supergroup"):
+            return self.archivio.nome_topic(
+                chat_id, messaggio.get("message_thread_id"))
+        return self.archivio.cartella_import(
+            chat_id, self._mittente(messaggio))
+
+    def _indicizza(self, messaggio, chat_id, tipo_chat="supergroup"):
         """Indicizza il video; ritorna la prima frase salvata (o None)."""
         file_video = self._file_video(messaggio)
         if not file_video:
             return None
         frase = self._frase_per(messaggio, chat_id)
+        categoria = self._categoria_per(messaggio, chat_id, tipo_chat)
         self.archivio.salva_video(
             file_id=file_video[0],
             file_unique_id=file_video[1],
@@ -550,12 +713,14 @@ class Bot:
             message_id=messaggio.get("message_id"),
             media_group_id=messaggio.get("media_group_id"),
             data=messaggio.get("date") or int(time.time()),
+            categoria=categoria,
+            thread_id=messaggio.get("message_thread_id"),
         )
         # Se la caption è arrivata su un elemento dell'album, completa gli altri.
         if messaggio.get("caption"):
             self.archivio.completa_album(
                 chat_id, messaggio.get("media_group_id"), frase,
-                frase_pronta=True)
+                frase_pronta=True, categoria=categoria)
         return frase
 
     def _ricorda_precedente(self, messaggio, chat_id, mittente, testo):
@@ -598,9 +763,19 @@ class Bot:
             # mai (niente benvenuto, niente reazioni a comandi o testo).
             if not self._gruppo_ok(chat_id):
                 return
+            # Nome del topic dai messaggi di servizio del forum: così
+            # la cartella si chiama "Serie tv" e non "Topic 123".
+            for campo in ("forum_topic_created", "forum_topic_edited"):
+                servizio = messaggio.get(campo) or {}
+                if servizio.get("name"):
+                    self.archivio.registra_nome_topic(
+                        chat_id, messaggio.get("message_thread_id"),
+                        servizio["name"])
+                    return
             if self._file_video(messaggio):
-                self._indicizza(messaggio, chat_id)
-            elif testo and not testo.startswith("/"):
+                self._indicizza(messaggio, chat_id, tipo)
+            elif testo and not testo.startswith("/") \
+                    and not _PATTERN_CARTELLA.match(testo):
                 self._ricorda_precedente(messaggio, chat_id, mittente, testo)
             elif not testo:
                 # Foto/documento/audio con caption: è la scheda che precede
@@ -615,14 +790,26 @@ class Bot:
                 return
             if self._file_video(messaggio):
                 # Import manuale: video (anche inoltrato) mandato in privato.
-                frase = self._indicizza(messaggio, chat_id) or ""
+                frase = self._indicizza(messaggio, chat_id, tipo) or ""
+                categoria = self.archivio.cartella_import(chat_id, mittente)
                 self._messaggio(
                     chat_id,
                     f"Video importato in archivio." + (f"\nDescrizione: {frase}" if frase
-                    else "\nSenza descrizione: aggiungi una caption o manda prima un messaggio di testo."),
+                    else "\nSenza descrizione: aggiungi una caption o manda prima un messaggio di testo.")
+                    + (f"\n📁 {categoria}" if categoria != SENZA_CARTELLA else ""),
                 )
                 return
             if testo:
+                marcatore = _PATTERN_CARTELLA.match(testo)
+                if marcatore:
+                    # Marcatore del lettore cronologia: i prossimi video
+                    # importati vanno in questa cartella finché cambia.
+                    categoria = Archivio._categoria_pulita(marcatore.group(1))
+                    self.archivio.ricorda_cartella_import(
+                        chat_id, mittente, categoria,
+                        messaggio.get("date") or int(time.time()))
+                    self._messaggio(chat_id, f"📁 Cartella import: {categoria}")
+                    return
                 # Ricorda anche in privato: può essere la descrizione del
                 # prossimo video importato.
                 if not testo.startswith("/"):
@@ -643,12 +830,16 @@ class Bot:
                 self._messaggio(chat_id, (
                     "Ciao! Indicizzo i video del gruppo e li ritrovo per descrizione.\n\n"
                     "• /cerca <parole> — cerca un video (o scrivi direttamente le parole)\n"
+                    "• /cartelle — sfoglia per cartella (Serie tv, Film natalizi…)\n"
+                    "• /cerca Film natalizi: grinch — cerca solo in una cartella\n"
                     "• /ultimi — ultimi video indicizzati\n"
                     "• /quanti — quanti video in archivio\n\n"
                     "Puoi anche inoltrarmi un video qui in privato per importarlo."
                 ))
             elif comando == "cerca":
                 self.cerca_e_rispondi(chat_id, resto)
+            elif comando == "cartelle":
+                self._mostra_cartelle(chat_id)
             elif comando == "ultimi":
                 righe = self.archivio.ultimi()
                 if righe:
@@ -684,6 +875,18 @@ class Bot:
                 self._manda_video(chat_id, riga)
             else:
                 self._messaggio(chat_id, "Questo video non è più in archivio.")
+        elif dati.startswith("cartella:"):
+            try:
+                nome = self.archivio.nome_cartella_da_id(
+                    int(dati.split(":", 1)[1]))
+            except ValueError:
+                nome = ""
+            righe = self.archivio.per_cartella(nome) if nome else []
+            if righe:
+                self._lista(chat_id, righe,
+                            f"📁 {nome} — ultimi titoli:")
+            else:
+                self._messaggio(chat_id, "Questa cartella è vuota.")
 
 
 
