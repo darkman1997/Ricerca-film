@@ -5,7 +5,10 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from bot import Archivio, Bot, esegui_sessione, normalizza, prima_frase  # noqa: E402
+from bot import (  # noqa: E402
+    COMANDI, Archivio, Bot, esegui_sessione, imposta_menu_comandi,
+    normalizza, prima_frase,
+)
 
 GRUPPO = -100123
 UTENTE = 42
@@ -271,6 +274,56 @@ class TestStatoJsonESessione(Base):
         self.assertEqual(self.archivio.quanti(), 1)
         self.assertEqual(self.archivio.get_meta("offset"), "8")
         self.assertTrue(all(t <= 50 for _, t in giri))
+
+
+class TestInvisibileNelGruppo(Base):
+    def test_menu_solo_privato_e_pulizia_scope_gruppo(self):
+        chiamate = []
+        imposta_menu_comandi(lambda m, p: chiamate.append((m, p)))
+        set_chiamate = [p for m, p in chiamate if m == "setMyCommands"]
+        self.assertTrue(set_chiamate)
+        for parametri in set_chiamate:
+            self.assertEqual(parametri["scope"], {"type": "all_private_chats"})
+            self.assertEqual(parametri["commands"], COMANDI)
+        scope_cancellati = {
+            (p["scope"]["type"], p.get("language_code"))
+            for m, p in chiamate if m == "deleteMyCommands"
+        }
+        for tipo in ("default", "all_group_chats", "all_chat_administrators"):
+            self.assertIn((tipo, None), scope_cancellati)
+            self.assertIn((tipo, "it"), scope_cancellati)
+
+    def test_nessuna_risposta_in_gruppo(self):
+        # Comandi, menzioni e testo: silenzio totale.
+        for testo in ("/start", "/cerca gatto", "/aiuto@Filmpertuttibot",
+                      "ciao a tutti", "@Filmpertuttibot cerca gatto"):
+            self.bot.gestisci_update(msg_testo(testo, data=T0))
+        self.assertEqual(self.chiamate, [])
+        # Video: indicizzato in silenzio, nessuna risposta.
+        self.bot.gestisci_update(msg_video(caption="Film invisibile."))
+        self.assertEqual(self.archivio.quanti(), 1)
+        self.assertEqual(self.chiamate, [])
+
+    def test_nessun_benvenuto_all_aggiunta(self):
+        update = {"message": {
+            "message_id": 5, "date": T0,
+            "chat": {"id": GRUPPO, "type": "supergroup"},
+            "from": {"id": UTENTE},
+            "new_chat_members": [{"id": 123456, "is_bot": True,
+                                  "username": "Filmpertuttibot"}],
+        }}
+        self.bot.gestisci_update(update)
+        self.assertEqual(self.chiamate, [])
+        self.assertEqual(self.archivio.quanti(), 0)
+
+    def test_callback_in_gruppo_ignorato(self):
+        self.bot.gestisci_update(msg_video(caption="Film."))
+        self.chiamate.clear()
+        self.bot.gestisci_update({"callback_query": {
+            "id": "cb-gruppo", "from": {"id": UTENTE}, "data": "video:1",
+            "message": {"chat": {"id": GRUPPO, "type": "supergroup"}},
+        }})
+        self.assertEqual(self.chiamate, [])
 
 
 if __name__ == "__main__":

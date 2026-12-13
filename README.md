@@ -18,6 +18,21 @@ Vengono indicizzati i **video** e i **documenti video** (mp4, mkv, ecc.);
 le GIF/animazioni sono escluse. I doppioni (stesso video rimandato) non
 vengono duplicati in archivio.
 
+## Nel gruppo è invisibile
+
+Nel gruppo il bot **non si vede e non si sente**: indicizza in silenzio,
+non risponde a comandi, menzioni o testo, non manda messaggi di benvenuto
+quando viene aggiunto e **non mostra il menu dei comandi** (`/start`,
+`/cerca`, …) nella chat di gruppo. Il menu esiste **solo in chat privata**
+(scope `all_private_chats`); all'avvio il bot cancella anche eventuali
+menu registrati in precedenza per gli scope di default e di gruppo.
+
+L'unica traccia inevitabile è il messaggio di sistema di Telegram
+«X ha aggiunto @Filmpertuttibot» quando qualcuno lo aggiunge al gruppo:
+lo genera Telegram, non il bot, e dipende dalle impostazioni del gruppo
+(alcuni gruppi nascondono i messaggi di servizio). Il bot non può
+impedirlo né cancellarlo da solo.
+
 ## Limite importante: niente storico
 
 La Bot API di Telegram **non permette di leggere i messaggi passati** di un
@@ -126,7 +141,7 @@ In chat privata col bot:
 - Inoltra un video in privato per **importarlo** manualmente.
 
 Il menu dei comandi viene registrato automaticamente all'avvio
-(`setMyCommands`).
+(`setMyCommands`), **solo per le chat private**: nel gruppo non compare.
 
 ## Dove farlo girare
 

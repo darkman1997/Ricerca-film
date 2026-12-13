@@ -23,6 +23,41 @@ COMANDI = [
     {"command": "quanti", "description": "Quanti video ci sono in archivio"},
     {"command": "aiuto", "description": "Mostra l'aiuto"},
 ]
+# Nel gruppo il bot deve essere invisibile: il menu comandi esiste solo
+# nelle chat private. Gli altri scope vengono ripuliti all'avvio, così
+# sparisce anche un eventuale menu registrato in precedenza (scope di
+# default) che compariva pure nei gruppi.
+SCOPE_MENU_PRIVATO = {"type": "all_private_chats"}
+SCOPE_DA_RIPULIRE = (
+    {"type": "default"},
+    {"type": "all_group_chats"},
+    {"type": "all_chat_administrators"},
+)
+
+
+def imposta_menu_comandi(chiama) -> None:
+    """Menu comandi solo in privato; niente menu nei gruppi.
+
+    chiama(metodo, parametri) -> risultato Bot API (mockabile nei test).
+    Ogni chiamata è indipendente: se una fallisce si continua con le altre.
+    """
+    for scope in SCOPE_DA_RIPULIRE:
+        for lingua in (None, "it"):
+            parametri = {"scope": scope}
+            if lingua:
+                parametri["language_code"] = lingua
+            try:
+                chiama("deleteMyCommands", parametri)
+            except Exception as errore:
+                print(f"deleteMyCommands {scope['type']}/{lingua}: {errore}")
+    for lingua in (None, "it"):
+        parametri = {"commands": COMANDI, "scope": SCOPE_MENU_PRIVATO}
+        if lingua:
+            parametri["language_code"] = lingua
+        try:
+            chiama("setMyCommands", parametri)
+        except Exception as errore:
+            print(f"setMyCommands privato/{lingua}: {errore}")
 
 
 def _ids_da_env(nome: str) -> set[int]:
@@ -375,6 +410,8 @@ class Bot:
         testo = (messaggio.get("text") or "").strip()
 
         if tipo in ("group", "supergroup"):
+            # Invisibile nel gruppo: indicizza in silenzio, non risponde
+            # mai (niente benvenuto, niente reazioni a comandi o testo).
             if not self._gruppo_ok(chat_id):
                 return
             if self._file_video(messaggio):
@@ -440,7 +477,12 @@ class Bot:
     def _gestisci_callback(self, callback):
         dati = callback.get("data") or ""
         messaggio = callback.get("message") or {}
-        chat_id = (messaggio.get("chat") or {}).get("id")
+        chat = messaggio.get("chat") or {}
+        # I pulsanti esistono solo in privato: in gruppo il bot è
+        # invisibile e non reagisce a nulla.
+        if chat.get("type") != "private":
+            return
+        chat_id = chat.get("id")
         mittente = (callback.get("from") or {}).get("id")
         self.invia("answerCallbackQuery", {"callback_query_id": callback.get("id")})
         if not self._utente_ok(mittente) or chat_id is None:
@@ -514,10 +556,9 @@ def main(argv=None):
         finestra_secondi=int(os.environ.get("FINESTRA_DESCRIZIONE_SECONDI", "600")),
         richiedi_stesso_mittente=os.environ.get("RICHIEDI_STESSO_MITTENTE", "1") != "0",
     )
-    try:
-        tg_chiamata(token, "setMyCommands", {"commands": COMANDI})
-    except Exception as errore:  # il menu non deve bloccare l'avvio
-        print(f"setMyCommands fallito: {errore}")
+    # Menu solo in privato e pulizia degli scope di gruppo: il menu
+    # non deve bloccare l'avvio, gli errori sono già gestiti dentro.
+    imposta_menu_comandi(lambda metodo, parametri: tg_chiamata(token, metodo, parametri))
     if args.sessione:
         print(f"Sessione di {args.sessione} secondi avviata.")
     else:
