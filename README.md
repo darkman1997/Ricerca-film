@@ -22,6 +22,23 @@ Come viene scelta la descrizione, in ordine:
    evita di associare al video frasi a caso di altre persone o vecchie
    conversazioni.
 
+### Serie ed episodi (caso anime)
+
+Se la caption del video è solo l'**etichetta dell'episodio** — `1x01`,
+`S01E02`, `Ep. 3`, `Episodio 3`, `puntata 3` o un numero breve — il bot
+la unisce al titolo della scheda precedente: scheda foto
+`The Iceblade Sorcerer Shall Rule the World (2023) SUB ITA` + video
+`1x01` viene salvato come
+`The Iceblade Sorcerer Shall Rule the World (2023) SUB ITA 1x01`
+(solo prima frase, niente trama). Gli episodi successivi (`1x02`,
+`1x03`, …) **ereditano lo stesso titolo** anche senza una nuova scheda:
+il titolo corrente è ricordato per chat, topic e mittente, con scadenza
+di **60 minuti** rinnovata a ogni episodio (configurabile con
+`TITOLO_CORRENTE_SECONDI`). Una nuova scheda o una caption vera lunga
+sostituisce il titolo corrente. Cercando `iceblade` trovi tutti gli
+episodi, con `iceblade 1x01` il singolo episodio. Un episodio senza
+scheda precedente viene salvato con la sola etichetta.
+
 Vengono indicizzati i **video** e i **documenti video** (mp4, mkv, ecc.);
 le GIF/animazioni sono escluse. I doppioni (stesso video rimandato) non
 vengono duplicati in archivio.
@@ -121,6 +138,7 @@ Variabili d'ambiente (mai token nel codice):
 | `STATO_PATH` | no | Percorso archivio JSON (default `stato.json` accanto a `bot.py`) |
 | `FINESTRA_DESCRIZIONE_SECONDI` | no | Entro quanti secondi il messaggio precedente vale come descrizione (default `600`) |
 | `RICHIEDI_STESSO_MITTENTE` | no | `1` (default): il messaggio precedente deve essere dello stesso mittente del video. `0`: vale di chiunque |
+| `TITOLO_CORRENTE_SECONDI` | no | Per quanti secondi il titolo della serie resta valido per gli episodi successivi, rinnovato a ogni episodio (default `3600`) |
 
 ```bash
 export TELEGRAM_BOT_TOKEN="il-token-di-botfather"
@@ -172,7 +190,9 @@ python3 -m unittest discover -s tests -v
 
 Test offline con update finti e invio mockato: caption, messaggio
 precedente e **foto con caption precedente** (scheda film, stesso/altro
-mittente, troppo vecchia, topic forum separati), prima frase
+mittente, troppo vecchia, topic forum separati), **episodi anime**
+(scheda + `1x01`, sequenza `1x02`/`1x03`, nuova scheda, scadenza titolo),
+prima frase
 (punteggiatura, a capo, link, emoji), album, deduplica, documenti video,
 ricerca, pulsanti callback, import privato, permessi, persistenza
 JSON dello stato e sessione limitata.

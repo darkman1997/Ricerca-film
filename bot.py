@@ -100,6 +100,36 @@ def prima_frase(testo: str) -> str:
     return candidato[:300].strip()
 
 
+# Caption che da sole non dicono il titolo, solo la puntata: negli anime
+# la scheda foto dà il titolo della serie e i video hanno caption "1x01",
+# "1x02", ... In quel caso si salva "<titolo scheda> 1x01".
+_PATTERN_EPISODIO = (
+    re.compile(r"^\d{1,2}x\d{1,3}$", re.IGNORECASE),
+    re.compile(r"^s\d{1,2}e\d{1,3}$", re.IGNORECASE),
+    re.compile(r"^(?:ep\.?|episodio|puntata)\s*\d{1,3}$", re.IGNORECASE),
+    re.compile(r"^stagione\s*\d{1,2}\s*(?:ep\.?|episodio|puntata)\s*\d{1,3}$",
+               re.IGNORECASE),
+    re.compile(r"^\d{1,3}$"),
+)
+
+
+def etichetta_episodio(caption: str) -> str:
+    """Se la caption è solo un'etichetta di episodio, la ritorna pulita.
+
+    Esempi riconosciuti: 1x01, S01E02, Ep. 3, Episodio 3, puntata 3,
+    un numero breve da solo. Altrimenti stringa vuota.
+    """
+    testo = re.sub(r"\s+", " ", (caption or "").strip()).strip(" -–—|.")
+    if not testo or "\n" in (caption or "").strip():
+        # Una caption su più righe è una descrizione vera, non un'etichetta.
+        if "\n" in (caption or ""):
+            return ""
+    for pattern in _PATTERN_EPISODIO:
+        if pattern.match(testo):
+            return testo
+    return ""
+
+
 class Archivio:
     """Archivio JSON (stato.json): video, ultimi testi e offset.
 
@@ -113,6 +143,10 @@ class Archivio:
         self.percorso = None if str(percorso) == ":memory:" else Path(percorso)
         self.video: list[dict] = []
         self.ultimi_testi: dict[str, dict] = {}
+        # Titolo corrente per serie di episodi (chat+topic+mittente):
+        # dopo la scheda, 1x02/1x03 ereditano il titolo anche se il
+        # messaggio precedente è il video dell'episodio prima.
+        self.titoli_correnti: dict[str, dict] = {}
         self.meta: dict[str, str] = {}
         self._prossimo_id = 1
         self._sporco = False
@@ -120,6 +154,7 @@ class Archivio:
             dati = json.loads(self.percorso.read_text(encoding="utf-8"))
             self.video = dati.get("video", [])
             self.ultimi_testi = dati.get("ultimi_testi", {})
+            self.titoli_correnti = dati.get("titoli_correnti", {})
             self.meta = dati.get("meta", {})
             self._prossimo_id = dati.get("prossimo_id", len(self.video) + 1)
             self._ripulisci_descrizioni_intere()
@@ -146,6 +181,12 @@ class Archivio:
             if frase != testo:
                 ultimo["testo"] = frase
                 self._sporco = True
+        for corrente in self.titoli_correnti.values():
+            titolo = corrente.get("titolo", "")
+            frase = prima_frase(titolo)
+            if frase != titolo:
+                corrente["titolo"] = frase
+                self._sporco = True
 
     def salva(self) -> None:
         """Scrive stato.json in modo atomico, solo se qualcosa è cambiato."""
@@ -154,6 +195,7 @@ class Archivio:
         dati = {
             "video": self.video,
             "ultimi_testi": self.ultimi_testi,
+            "titoli_correnti": self.titoli_correnti,
             "meta": self.meta,
             "prossimo_id": self._prossimo_id,
         }
@@ -168,13 +210,16 @@ class Archivio:
         self._sporco = True
 
     def salva_video(self, *, file_id, file_unique_id, descrizione, gruppo_id,
-                    message_id, media_group_id, data) -> tuple[int, bool]:
+                    message_id, media_group_id, data,
+                    frase_pronta=False) -> tuple[int, bool]:
         """Ritorna (id, nuovo). Deduplica per file_unique_id.
 
         Se il video era già presente senza prima frase e ora ne ha una,
         viene completata. Della descrizione si salva solo la prima frase.
         """
-        frase = prima_frase(descrizione)
+        # frase_pronta: descrizione già ridotta a prima frase (es.
+        # "<titolo> 1x01"), non va ri-tagliata alla punteggiatura.
+        frase = descrizione.strip()[:300] if frase_pronta else prima_frase(descrizione)
         for riga in self.video:
             if riga["file_unique_id"] == file_unique_id:
                 if frase and not riga.get("prima_frase"):
@@ -196,7 +241,8 @@ class Archivio:
         self._segna()
         return riga["id"], True
 
-    def completa_album(self, gruppo_id, media_group_id, descrizione) -> None:
+    def completa_album(self, gruppo_id, media_group_id, descrizione,
+                       frase_pronta=False) -> None:
         """Applica la prima frase agli altri video dello stesso album senza."""
         if not media_group_id or not descrizione:
             return
@@ -204,7 +250,8 @@ class Archivio:
             if (riga["gruppo_id"] == gruppo_id
                     and riga["media_group_id"] == media_group_id
                     and not riga.get("prima_frase")):
-                riga["prima_frase"] = prima_frase(descrizione)
+                riga["prima_frase"] = (descrizione.strip()[:300] if frase_pronta
+                                       else prima_frase(descrizione))
                 self._segna()
 
     def descrizione_album(self, gruppo_id, media_group_id) -> str:
@@ -238,6 +285,25 @@ class Archivio:
 
     def ultimo_testo(self, chat_id, thread_id=None):
         return self.ultimi_testi.get(self._chiave_testo(chat_id, thread_id))
+
+    @staticmethod
+    def _chiave_titolo(chat_id, thread_id, mittente_id) -> str:
+        return f"{chat_id}:{thread_id}:{mittente_id}"
+
+    def ricorda_titolo_corrente(self, chat_id, thread_id, mittente_id,
+                                titolo, data) -> None:
+        titolo = prima_frase(titolo)
+        if not titolo:
+            return
+        self.titoli_correnti[self._chiave_titolo(chat_id, thread_id, mittente_id)] = {
+            "chat_id": chat_id, "thread_id": thread_id,
+            "mittente_id": mittente_id, "titolo": titolo, "data": data,
+        }
+        self._segna()
+
+    def titolo_corrente(self, chat_id, thread_id, mittente_id):
+        return self.titoli_correnti.get(
+            self._chiave_titolo(chat_id, thread_id, mittente_id))
 
     def cerca(self, query: str, limite: int = 10) -> list[dict]:
         parole = normalizza(query).split()
@@ -301,7 +367,7 @@ def tg_chiamata(token: str, metodo: str, parametri: dict | None = None) -> dict:
 class Bot:
     def __init__(self, archivio: Archivio, invia, *, gruppi_consentiti=None,
                  utenti_consentiti=None, finestra_secondi=600,
-                 richiedi_stesso_mittente=True):
+                 richiedi_stesso_mittente=True, scadenza_titolo_secondi=3600):
         """invia(metodo, parametri) -> risultato Bot API (mockabile nei test)."""
         self.archivio = archivio
         self.invia = invia
@@ -309,6 +375,9 @@ class Bot:
         self.utenti_consentiti = utenti_consentiti or set()
         self.finestra_secondi = finestra_secondi
         self.richiedi_stesso_mittente = richiedi_stesso_mittente
+        # Quanto a lungo il titolo della serie resta valido per gli
+        # episodi successivi (rinnovato a ogni episodio indicizzato).
+        self.scadenza_titolo_secondi = scadenza_titolo_secondi
 
     # -- permessi ---------------------------------------------------------
     def _gruppo_ok(self, chat_id: int) -> bool:
@@ -383,14 +452,8 @@ class Bot:
                 return documento["file_id"], documento["file_unique_id"]
         return None
 
-    def _descrizione_per(self, messaggio, chat_id):
-        caption = (messaggio.get("caption") or "").strip()
-        if caption:
-            return caption
-        descrizione_album = self.archivio.descrizione_album(
-            chat_id, messaggio.get("media_group_id"))
-        if descrizione_album:
-            return descrizione_album
+    def _precedente_valido(self, messaggio, chat_id) -> str:
+        """Prima frase del messaggio precedente, se vale come descrizione."""
         precedente = self.archivio.ultimo_testo(
             chat_id, messaggio.get("message_thread_id"))
         if not precedente:
@@ -405,15 +468,84 @@ class Bot:
                 return ""
         return precedente["testo"]
 
+    def _chiave_mittente_titolo(self, messaggio):
+        # Con stesso-mittente richiesto il titolo è per mittente; senza,
+        # vale per chiunque posti episodi in quella chat/topic.
+        return self._mittente(messaggio) if self.richiedi_stesso_mittente else None
+
+    def _titolo_corrente_valido(self, messaggio, chat_id) -> str:
+        corrente = self.archivio.titolo_corrente(
+            chat_id, messaggio.get("message_thread_id"),
+            self._chiave_mittente_titolo(messaggio))
+        if not corrente:
+            return ""
+        data_video = messaggio.get("date") or 0
+        if not (0 <= data_video - corrente["data"] <= self.scadenza_titolo_secondi):
+            return ""
+        return corrente["titolo"]
+
+    def _aggiorna_titolo_corrente(self, messaggio, chat_id, titolo):
+        if titolo:
+            self.archivio.ricorda_titolo_corrente(
+                chat_id, messaggio.get("message_thread_id"),
+                self._chiave_mittente_titolo(messaggio), titolo,
+                messaggio.get("date") or int(time.time()))
+
+    def _frase_per(self, messaggio, chat_id) -> str:
+        """Prima frase da associare al video (solo quella va in archivio).
+
+        Caption vera -> vince. Caption-episodio ("1x01") -> titolo della
+        scheda precedente o titolo corrente della serie + etichetta.
+        Senza caption -> scheda/messaggio precedente, poi album.
+        """
+        caption = (messaggio.get("caption") or "").strip()
+        episodio = etichetta_episodio(caption)
+        if episodio:
+            # Vince la base più recente tra scheda precedente e titolo
+            # corrente (una caption vera arrivata dopo la scheda aggiorna
+            # il titolo corrente e deve prevalere sulla scheda vecchia).
+            precedente = self._precedente_valido(messaggio, chat_id)
+            corrente = self._titolo_corrente_valido(messaggio, chat_id)
+            base = corrente
+            if precedente and not etichetta_episodio(precedente):
+                ultimo = self.archivio.ultimo_testo(
+                    chat_id, messaggio.get("message_thread_id"))
+                titolo = self.archivio.titolo_corrente(
+                    chat_id, messaggio.get("message_thread_id"),
+                    self._chiave_mittente_titolo(messaggio))
+                if not corrente or (ultimo and titolo
+                                    and ultimo["data"] >= titolo["data"]):
+                    base = precedente
+            if base:
+                # Rinnova la scadenza: il prossimo episodio eredita ancora.
+                self._aggiorna_titolo_corrente(messaggio, chat_id, base)
+                return f"{base} {episodio}"[:300]
+            return episodio
+        if caption:
+            frase = prima_frase(caption)
+            self._aggiorna_titolo_corrente(messaggio, chat_id, frase)
+            return frase
+        precedente = self._precedente_valido(messaggio, chat_id)
+        if precedente:
+            self._aggiorna_titolo_corrente(messaggio, chat_id, precedente)
+            return precedente
+        return self.archivio.descrizione_album(
+            chat_id, messaggio.get("media_group_id"))
+
+    def _descrizione_per(self, messaggio, chat_id):
+        return self._frase_per(messaggio, chat_id)
+
     def _indicizza(self, messaggio, chat_id):
+        """Indicizza il video; ritorna la prima frase salvata (o None)."""
         file_video = self._file_video(messaggio)
         if not file_video:
-            return False
-        descrizione = self._descrizione_per(messaggio, chat_id)
+            return None
+        frase = self._frase_per(messaggio, chat_id)
         self.archivio.salva_video(
             file_id=file_video[0],
             file_unique_id=file_video[1],
-            descrizione=descrizione,
+            descrizione=frase,
+            frase_pronta=True,
             gruppo_id=chat_id,
             message_id=messaggio.get("message_id"),
             media_group_id=messaggio.get("media_group_id"),
@@ -422,8 +554,9 @@ class Bot:
         # Se la caption è arrivata su un elemento dell'album, completa gli altri.
         if messaggio.get("caption"):
             self.archivio.completa_album(
-                chat_id, messaggio.get("media_group_id"), descrizione)
-        return True
+                chat_id, messaggio.get("media_group_id"), frase,
+                frase_pronta=True)
+        return frase
 
     def _ricorda_precedente(self, messaggio, chat_id, mittente, testo):
         """Ricorda testo/caption come possibile descrizione del prossimo video.
@@ -437,6 +570,13 @@ class Bot:
                 chat_id, testo, mittente, messaggio.get("message_id"),
                 messaggio.get("date") or int(time.time()),
                 thread_id=messaggio.get("message_thread_id"))
+            # Nuova scheda/descrizione: diventa il titolo corrente della
+            # serie (sostituisce quello precedente) per gli episodi.
+            if not etichetta_episodio(testo):
+                chiave = mittente if self.richiedi_stesso_mittente else None
+                self.archivio.ricorda_titolo_corrente(
+                    chat_id, messaggio.get("message_thread_id"), chiave,
+                    testo, messaggio.get("date") or int(time.time()))
 
     # -- update -----------------------------------------------------------
     def gestisci_update(self, update: dict):
@@ -475,9 +615,7 @@ class Bot:
                 return
             if self._file_video(messaggio):
                 # Import manuale: video (anche inoltrato) mandato in privato.
-                self._indicizza(messaggio, chat_id)
-                descrizione = self._descrizione_per(messaggio, chat_id)
-                frase = prima_frase(descrizione)
+                frase = self._indicizza(messaggio, chat_id) or ""
                 self._messaggio(
                     chat_id,
                     f"Video importato in archivio." + (f"\nDescrizione: {frase}" if frase
@@ -605,6 +743,7 @@ def main(argv=None):
         utenti_consentiti=_ids_da_env("UTENTI_CONSENTITI"),
         finestra_secondi=int(os.environ.get("FINESTRA_DESCRIZIONE_SECONDI", "600")),
         richiedi_stesso_mittente=os.environ.get("RICHIEDI_STESSO_MITTENTE", "1") != "0",
+        scadenza_titolo_secondi=int(os.environ.get("TITOLO_CORRENTE_SECONDI", "3600")),
     )
     # Menu solo in privato e pulizia degli scope di gruppo: il menu
     # non deve bloccare l'avvio, gli errori sono già gestiti dentro.

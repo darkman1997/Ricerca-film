@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from bot import (  # noqa: E402
     COMANDI, Archivio, Bot, esegui_sessione, imposta_menu_comandi,
-    normalizza, prima_frase,
+    etichetta_episodio, normalizza, prima_frase,
 )
 
 GRUPPO = -100123
@@ -52,6 +52,14 @@ def msg_testo(testo, chat_id=GRUPPO, tipo="supergroup", mittente=UTENTE, data=T0
         m["message_thread_id"] = thread
     return {"message": m}
 
+
+CAPTION_ICEBLADE = (
+    "The Iceblade Sorcerer Shall Rule the World (2023) SUB ITA\n\n"
+    "#avventura\n\nTRAMA:\n\n"
+    "Ray White, il mago più potente del mondo, che si iscrive "
+    "all'Accademia Arnold sotto falsa identità."
+)
+TITOLO_ICEBLADE = "The Iceblade Sorcerer Shall Rule the World (2023) SUB ITA"
 
 CAPTION_BLUE_CAVE = (
     "Blue Cave (2024)\n\n#DRAMMATICO\n\nTRAMA:\n\n"
@@ -447,6 +455,106 @@ class TestInvisibileNelGruppo(Base):
             "message": {"chat": {"id": GRUPPO, "type": "supergroup"}},
         }})
         self.assertEqual(self.chiamate, [])
+
+
+class TestEpisodiAnime(Base):
+    """Caso reale gruppo Anime sub ita: scheda foto + video "1x01"."""
+
+    def frasi(self):
+        return [r["prima_frase"] for r in
+                sorted(self.archivio.video, key=lambda r: r["id"])]
+
+    def test_caso_esatto_screenshot(self):
+        self.bot.gestisci_update(msg_foto(caption=CAPTION_ICEBLADE, data=T0, thread=7))
+        self.bot.gestisci_update(msg_video(caption="1x01", unique="ep1",
+                                           data=T0 + 5, thread=7))
+        self.assertEqual(self.frasi(), [f"{TITOLO_ICEBLADE} 1x01"])
+        # Niente trama in archivio.
+        self.assertNotIn("TRAMA", json.dumps(self.archivio.video))
+        self.assertNotIn("Ray White", json.dumps(self.archivio.video))
+        # Ricerca per titolo e per singolo episodio.
+        self.assertEqual(len(self.archivio.cerca("iceblade")), 1)
+        self.assertEqual(len(self.archivio.cerca("iceblade 1x01")), 1)
+        self.assertEqual(self.archivio.cerca("iceblade 1x02"), [])
+
+    def test_sequenza_episodi_eredita_titolo(self):
+        self.bot.gestisci_update(msg_foto(caption=CAPTION_ICEBLADE, data=T0, thread=7))
+        for i, ep in enumerate(("1x01", "1x02", "1x03")):
+            # Ogni episodio arriva minuti dopo il precedente, senza scheda.
+            self.bot.gestisci_update(msg_video(
+                caption=ep, unique=f"ep{i}", data=T0 + 60 * (i + 1), thread=7))
+        self.assertEqual(self.frasi(), [f"{TITOLO_ICEBLADE} {ep}"
+                                        for ep in ("1x01", "1x02", "1x03")])
+        self.assertEqual(len(self.archivio.cerca("iceblade")), 3)
+        trovato = self.archivio.cerca("iceblade 1x02")
+        self.assertEqual(len(trovato), 1)
+        self.assertTrue(trovato[0]["prima_frase"].endswith("1x02"))
+
+    def test_nuova_scheda_cambia_titolo(self):
+        self.bot.gestisci_update(msg_foto(caption=CAPTION_ICEBLADE, data=T0, thread=7))
+        self.bot.gestisci_update(msg_video(caption="1x01", unique="a1",
+                                           data=T0 + 60, thread=7))
+        self.bot.gestisci_update(msg_foto(data=T0 + 120, thread=7))  # Blue Cave
+        self.bot.gestisci_update(msg_video(caption="1x01", unique="b1",
+                                           data=T0 + 180, thread=7))
+        self.assertEqual(self.frasi(), [f"{TITOLO_ICEBLADE} 1x01",
+                                        "Blue Cave (2024) 1x01"])
+
+    def test_episodio_altro_topic_non_eredita(self):
+        self.bot.gestisci_update(msg_foto(caption=CAPTION_ICEBLADE, data=T0, thread=7))
+        self.bot.gestisci_update(msg_video(caption="1x01", unique="x1",
+                                           data=T0 + 60, thread=8))
+        self.assertEqual(self.frasi(), ["1x01"])
+
+    def test_episodio_senza_scheda_solo_etichetta(self):
+        self.bot.gestisci_update(msg_video(caption="1x01", unique="solo", data=T0))
+        self.assertEqual(self.frasi(), ["1x01"])
+
+    def test_scadenza_titolo_corrente(self):
+        bot = Bot(self.archivio, self._invia, scadenza_titolo_secondi=3600)
+        bot.gestisci_update(msg_foto(caption=CAPTION_ICEBLADE, data=T0, thread=7))
+        bot.gestisci_update(msg_video(caption="1x01", unique="s1",
+                                      data=T0 + 60, thread=7))
+        # Oltre la scadenza dall'ultimo episodio: niente eredità.
+        bot.gestisci_update(msg_video(caption="1x02", unique="s2",
+                                      data=T0 + 60 + 3601, thread=7))
+        self.assertEqual(self.frasi(), [f"{TITOLO_ICEBLADE} 1x01", "1x02"])
+
+    def test_formati_episodio_e_caption_vera(self):
+        for caption in ("1x01", "S01E02", "Ep. 3", "Episodio 3",
+                        "puntata 3", "03"):
+            self.assertEqual(etichetta_episodio(caption), caption)
+        for caption in ("Blue Cave (2024)", "1x01 il risveglio", ""):
+            self.assertEqual(etichetta_episodio(caption), "")
+        # Caption vera lunga vince e aggiorna il titolo corrente.
+        self.bot.gestisci_update(msg_foto(caption=CAPTION_ICEBLADE, data=T0, thread=7))
+        self.bot.gestisci_update(msg_video(
+            caption="Altra Serie (2025) SUB ITA", unique="vera",
+            data=T0 + 60, thread=7))
+        self.bot.gestisci_update(msg_video(caption="2x01", unique="vera2",
+                                           data=T0 + 120, thread=7))
+        self.assertEqual(self.frasi(), ["Altra Serie (2025) SUB ITA",
+                                        "Altra Serie (2025) SUB ITA 2x01"])
+
+    def test_titolo_corrente_persistito(self):
+        with tempfile.TemporaryDirectory() as cartella:
+            percorso = Path(cartella) / "stato.json"
+            archivio = Archivio(percorso)
+            bot = Bot(archivio, self._invia)
+            bot.gestisci_update(msg_foto(caption=CAPTION_ICEBLADE, data=T0, thread=7))
+            bot.gestisci_update(msg_video(caption="1x01", unique="p1",
+                                          data=T0 + 60, thread=7))
+            archivio.salva()
+            # Nuova sessione: l'episodio successivo eredita ancora.
+            ricaricato = Archivio(percorso)
+            bot2 = Bot(ricaricato, self._invia)
+            bot2.gestisci_update(msg_video(caption="1x02", unique="p2",
+                                           data=T0 + 600, thread=7))
+            frasi = [r["prima_frase"] for r in
+                     sorted(ricaricato.video, key=lambda r: r["id"])]
+            self.assertEqual(frasi, [f"{TITOLO_ICEBLADE} 1x01",
+                                     f"{TITOLO_ICEBLADE} 1x02"])
+            self.assertNotIn("TRAMA", percorso.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
