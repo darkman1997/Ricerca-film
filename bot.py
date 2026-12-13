@@ -122,6 +122,30 @@ class Archivio:
             self.ultimi_testi = dati.get("ultimi_testi", {})
             self.meta = dati.get("meta", {})
             self._prossimo_id = dati.get("prossimo_id", len(self.video) + 1)
+            self._ripulisci_descrizioni_intere()
+
+    def _ripulisci_descrizioni_intere(self) -> None:
+        """Toglie trama/descrizione completa da uno stato salvato prima.
+
+        In archivio resta solo la prima frase (il titolo). Se una riga
+        vecchia ha solo la descrizione intera, la prima frase viene
+        ricavata da lì prima di cancellarla. Anche gli ultimi testi
+        ricordati vengono ridotti alla prima frase.
+        """
+        for riga in self.video:
+            if not riga.get("prima_frase") and riga.get("descrizione"):
+                riga["prima_frase"] = prima_frase(riga["descrizione"])
+                self._sporco = True
+            for campo in ("descrizione", "descrizione_norm"):
+                if campo in riga:
+                    del riga[campo]
+                    self._sporco = True
+        for ultimo in self.ultimi_testi.values():
+            testo = ultimo.get("testo", "")
+            frase = prima_frase(testo)
+            if frase != testo:
+                ultimo["testo"] = frase
+                self._sporco = True
 
     def salva(self) -> None:
         """Scrive stato.json in modo atomico, solo se qualcosa è cambiato."""
@@ -147,15 +171,14 @@ class Archivio:
                     message_id, media_group_id, data) -> tuple[int, bool]:
         """Ritorna (id, nuovo). Deduplica per file_unique_id.
 
-        Se il video era già presente senza descrizione e ora ne ha una,
-        la descrizione viene completata.
+        Se il video era già presente senza prima frase e ora ne ha una,
+        viene completata. Della descrizione si salva solo la prima frase.
         """
         frase = prima_frase(descrizione)
         for riga in self.video:
             if riga["file_unique_id"] == file_unique_id:
-                if descrizione and not riga["descrizione"]:
-                    riga.update(prima_frase=frase, descrizione=descrizione,
-                                descrizione_norm=normalizza(descrizione))
+                if frase and not riga.get("prima_frase"):
+                    riga["prima_frase"] = frase
                     self._segna()
                 return riga["id"], False
         riga = {
@@ -163,8 +186,6 @@ class Archivio:
             "file_id": file_id,
             "file_unique_id": file_unique_id,
             "prima_frase": frase,
-            "descrizione": descrizione,
-            "descrizione_norm": normalizza(descrizione),
             "gruppo_id": gruppo_id,
             "message_id": message_id,
             "media_group_id": media_group_id,
@@ -176,16 +197,14 @@ class Archivio:
         return riga["id"], True
 
     def completa_album(self, gruppo_id, media_group_id, descrizione) -> None:
-        """Applica la descrizione agli altri video dello stesso album senza descrizione."""
+        """Applica la prima frase agli altri video dello stesso album senza."""
         if not media_group_id or not descrizione:
             return
         for riga in self.video:
             if (riga["gruppo_id"] == gruppo_id
                     and riga["media_group_id"] == media_group_id
-                    and not riga["descrizione"]):
-                riga.update(prima_frase=prima_frase(descrizione),
-                            descrizione=descrizione,
-                            descrizione_norm=normalizza(descrizione))
+                    and not riga.get("prima_frase")):
+                riga["prima_frase"] = prima_frase(descrizione)
                 self._segna()
 
     def descrizione_album(self, gruppo_id, media_group_id) -> str:
@@ -194,8 +213,8 @@ class Archivio:
         for riga in self.video:
             if (riga["gruppo_id"] == gruppo_id
                     and riga["media_group_id"] == media_group_id
-                    and riga["descrizione"]):
-                return riga["descrizione"]
+                    and riga.get("prima_frase")):
+                return riga["prima_frase"]
         return ""
 
     @staticmethod
@@ -209,8 +228,10 @@ class Archivio:
 
     def ricorda_testo(self, chat_id, testo, mittente_id, message_id, data,
                       thread_id=None) -> None:
+        # Si ricorda solo la prima frase: la trama non va tenuta.
         self.ultimi_testi[self._chiave_testo(chat_id, thread_id)] = {
-            "chat_id": chat_id, "thread_id": thread_id, "testo": testo,
+            "chat_id": chat_id, "thread_id": thread_id,
+            "testo": prima_frase(testo),
             "mittente_id": mittente_id, "message_id": message_id, "data": data,
         }
         self._segna()
@@ -225,19 +246,18 @@ class Archivio:
         risultati = []
         query_norm = " ".join(parole)
         for riga in self.video:
-            testo = riga["descrizione_norm"]
-            if not testo:
+            # Si cerca solo nella prima frase salvata (il titolo):
+            # la trama non è in archivio e non è cercabile.
+            frase_norm = normalizza(riga.get("prima_frase", ""))
+            if not frase_norm:
                 continue
-            parole_testo = set(testo.split())
-            if not all(p in parole_testo or p in testo for p in parole):
+            parole_frase = set(frase_norm.split())
+            if not all(p in parole_frase or p in frase_norm for p in parole):
                 continue
-            frase_norm = normalizza(riga["prima_frase"])
             punteggio = 0
             if query_norm in frase_norm:
                 punteggio += 100
-            elif query_norm in testo:
-                punteggio += 50
-            punteggio += sum(10 for p in parole if p in set(frase_norm.split()))
+            punteggio += sum(10 for p in parole if p in parole_frase)
             risultati.append((punteggio, riga["data"], riga["id"], riga))
         risultati.sort(key=lambda x: (x[0], x[1], x[2]), reverse=True)
         return [r for *_, r in risultati[:limite]]

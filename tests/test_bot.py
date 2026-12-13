@@ -140,12 +140,12 @@ class TestIndicizzazione(Base):
     def test_precedente_troppo_vecchio(self):
         self.bot.gestisci_update(msg_testo("Vecchia descrizione.", data=T0))
         self.bot.gestisci_update(msg_video(data=T0 + 3600))
-        self.assertEqual(self.archivio.ultimi()[0]["descrizione"], "")
+        self.assertEqual(self.archivio.ultimi()[0]["prima_frase"], "")
 
     def test_precedente_altro_mittente(self):
         self.bot.gestisci_update(msg_testo("Descrizione di un altro.", mittente=ALTRO, data=T0))
         self.bot.gestisci_update(msg_video(mittente=UTENTE, data=T0 + 60))
-        self.assertEqual(self.archivio.ultimi()[0]["descrizione"], "")
+        self.assertEqual(self.archivio.ultimi()[0]["prima_frase"], "")
 
     def test_caption_vince_sul_precedente(self):
         self.bot.gestisci_update(msg_testo("Testo prima.", data=T0))
@@ -157,22 +157,32 @@ class TestIndicizzazione(Base):
         self.bot.gestisci_update(msg_video(data=T0 + 5, thread=10))
         riga = self.archivio.ultimi()[0]
         self.assertEqual(riga["prima_frase"], "Blue Cave (2024)")
-        self.assertIn("TRAMA", riga["descrizione"])
+        # Solo la prima frase in archivio: niente trama, niente campi extra.
+        self.assertNotIn("descrizione", riga)
+        self.assertNotIn("descrizione_norm", riga)
+        self.assertNotIn("TRAMA", json.dumps(self.archivio.video))
+        self.assertNotIn("TRAMA", json.dumps(self.archivio.ultimi_testi))
         # E si ritrova cercando il titolo in privato.
         self.chiamate.clear()
         self.bot.gestisci_update(msg_testo(
             "blue cave", chat_id=UTENTE, tipo="private", data=T0 + 60))
         self.assertIn("sendVideo", self.metodi())
+        # Una parola presente solo nella trama non trova nulla.
+        self.chiamate.clear()
+        self.bot.gestisci_update(msg_testo(
+            "Grotta Azzurra", chat_id=UTENTE, tipo="private", data=T0 + 70))
+        self.assertIn("Nessun video trovato", self.ultimo_testo())
+        self.assertNotIn("sendVideo", self.metodi())
 
     def test_caption_foto_altro_mittente_non_agganciata(self):
         self.bot.gestisci_update(msg_foto(mittente=ALTRO, data=T0))
         self.bot.gestisci_update(msg_video(mittente=UTENTE, data=T0 + 5))
-        self.assertEqual(self.archivio.ultimi()[0]["descrizione"], "")
+        self.assertEqual(self.archivio.ultimi()[0]["prima_frase"], "")
 
     def test_caption_foto_troppo_vecchia_non_agganciata(self):
         self.bot.gestisci_update(msg_foto(data=T0))
         self.bot.gestisci_update(msg_video(data=T0 + 3600))
-        self.assertEqual(self.archivio.ultimi()[0]["descrizione"], "")
+        self.assertEqual(self.archivio.ultimi()[0]["prima_frase"], "")
 
     def test_caption_video_vince_sulla_foto_precedente(self):
         self.bot.gestisci_update(msg_foto(data=T0))
@@ -183,7 +193,7 @@ class TestIndicizzazione(Base):
         self.bot.gestisci_update(msg_foto(data=T0, thread=10))
         # Video in un altro topic: la scheda del topic 10 non vale.
         self.bot.gestisci_update(msg_video(unique="altro-topic", data=T0 + 5, thread=20))
-        self.assertEqual(self.archivio.ultimi()[0]["descrizione"], "")
+        self.assertEqual(self.archivio.ultimi()[0]["prima_frase"], "")
         # Nello stesso topic invece si aggancia.
         self.bot.gestisci_update(msg_video(unique="stesso-topic", data=T0 + 6, thread=10))
         self.assertEqual(self.archivio.ultimi()[0]["prima_frase"], "Blue Cave (2024)")
@@ -321,14 +331,50 @@ class TestStatoJsonESessione(Base):
             self.assertEqual(ricaricato.quanti(), 1)
             self.assertEqual(ricaricato.ultimi()[0]["prima_frase"], "Il cane corre.")
             self.assertEqual(ricaricato.get_meta("offset"), "123")
+            # Anche dell'ultimo testo si tiene solo la prima frase.
             self.assertEqual(ricaricato.ultimo_testo(GRUPPO)["testo"],
-                             "Il cane corre. Guardate")
+                             "Il cane corre.")
+            self.assertNotIn("descrizione", dati["video"][0])
             # Gli id continuano senza collisioni dopo il ricaricamento.
             nuovo_id, nuovo = ricaricato.salva_video(
                 file_id="f2", file_unique_id="u2", descrizione="Altro.",
                 gruppo_id=GRUPPO, message_id=2, media_group_id=None, data=T0 + 40)
             self.assertTrue(nuovo)
             self.assertEqual(nuovo_id, 2)
+
+    def test_stato_vecchio_con_trama_ripulito(self):
+        with tempfile.TemporaryDirectory() as cartella:
+            percorso = Path(cartella) / "stato.json"
+            percorso.write_text(json.dumps({
+                "video": [{
+                    "id": 1, "file_id": "f1", "file_unique_id": "u1",
+                    "prima_frase": "Blue Cave (2024)",
+                    "descrizione": CAPTION_BLUE_CAVE,
+                    "descrizione_norm": "blue cave trama grotta azzurra",
+                    "gruppo_id": GRUPPO, "message_id": 3,
+                    "media_group_id": None, "data": T0,
+                }],
+                "ultimi_testi": {str(GRUPPO): {
+                    "chat_id": GRUPPO, "thread_id": None,
+                    "testo": CAPTION_BLUE_CAVE, "mittente_id": UTENTE,
+                    "message_id": 2, "data": T0,
+                }},
+                "meta": {}, "prossimo_id": 2,
+            }), encoding="utf-8")
+            archivio = Archivio(percorso)
+            riga = archivio.ultimi()[0]
+            self.assertEqual(riga["prima_frase"], "Blue Cave (2024)")
+            self.assertNotIn("descrizione", riga)
+            self.assertNotIn("descrizione_norm", riga)
+            self.assertEqual(archivio.ultimo_testo(GRUPPO)["testo"],
+                             "Blue Cave (2024)")
+            self.assertEqual(len(archivio.cerca("blue cave")), 1)
+            self.assertEqual(archivio.cerca("Grotta Azzurra"), [])
+            # Il salvataggio riscrive lo stato senza trama.
+            archivio.salva()
+            salvato = percorso.read_text(encoding="utf-8")
+            self.assertNotIn("TRAMA", salvato)
+            self.assertNotIn("descrizione", salvato)
 
     def test_sessione_limitata(self):
         # Orologio finto: ogni giro avanza di 100 secondi, sessione da 250.

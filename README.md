@@ -1,8 +1,11 @@
 # Ricerca film — bot Telegram (@Filmpertuttibot)
 
 Indicizza i video che arrivano in un gruppo Telegram associando a ciascuno la
-**prima frase della descrizione**, poi li ritrova in chat privata cercando
-parole della descrizione.
+**prima frase della descrizione** (di solito il titolo), poi li ritrova in
+chat privata cercando parole di quella prima frase. **La trama/descrizione
+completa non viene salvata**: in archivio resta solo la prima frase, e la
+ricerca guarda solo lì (una parola presente solo nella trama non trova
+nulla).
 
 Come viene scelta la descrizione, in ordine:
 
@@ -103,7 +106,7 @@ riprova ogni 5 minuti: controlla i log in Actions.
   la ripartenza può tardare più dei 5 minuti previsti. Gli update scadono
   dopo circa 24 ore: un fermo più lungo farebbe perdere i video arrivati
   nel frattempo.
-- L'archivio è `stato.json` nella repo (solo `file_id` e frasi, niente
+- L'archivio è `stato.json` nella repo (solo `file_id` e prima frase, niente trama e niente
   video): cresce piano e fa da backup automatico.
 
 ## Avvio locale (alternativa)
@@ -134,9 +137,9 @@ restringile dopo.
 
 In chat privata col bot:
 
-- `/cerca gatto tetto` — cerca video la cui descrizione contiene tutte le
-  parole (accenti e maiuscole ignorati). Puoi anche scrivere direttamente
-  le parole senza comando.
+- `/cerca gatto tetto` — cerca video la cui prima frase salvata contiene
+  tutte le parole (accenti e maiuscole ignorati). Puoi anche scrivere
+  direttamente le parole senza comando.
 - Se c'è **un solo** risultato, il bot manda subito il video con la prima
   frase come caption. Se ce ne sono **più**, mostra una lista con pulsanti
   per scegliere. Se **nessuno**, lo dice chiaramente.
