@@ -198,15 +198,25 @@ class Archivio:
                 return riga["descrizione"]
         return ""
 
-    def ricorda_testo(self, chat_id, testo, mittente_id, message_id, data) -> None:
-        self.ultimi_testi[str(chat_id)] = {
-            "chat_id": chat_id, "testo": testo, "mittente_id": mittente_id,
-            "message_id": message_id, "data": data,
+    @staticmethod
+    def _chiave_testo(chat_id, thread_id=None) -> str:
+        # Nei forum ogni topic ha la sua descrizione precedente: senza
+        # separazione, la caption di un film in un topic potrebbe essere
+        # agganciata a un video arrivato in un altro topic.
+        if thread_id is None:
+            return str(chat_id)
+        return f"{chat_id}:{thread_id}"
+
+    def ricorda_testo(self, chat_id, testo, mittente_id, message_id, data,
+                      thread_id=None) -> None:
+        self.ultimi_testi[self._chiave_testo(chat_id, thread_id)] = {
+            "chat_id": chat_id, "thread_id": thread_id, "testo": testo,
+            "mittente_id": mittente_id, "message_id": message_id, "data": data,
         }
         self._segna()
 
-    def ultimo_testo(self, chat_id):
-        return self.ultimi_testi.get(str(chat_id))
+    def ultimo_testo(self, chat_id, thread_id=None):
+        return self.ultimi_testi.get(self._chiave_testo(chat_id, thread_id))
 
     def cerca(self, query: str, limite: int = 10) -> list[dict]:
         parole = normalizza(query).split()
@@ -361,7 +371,8 @@ class Bot:
             chat_id, messaggio.get("media_group_id"))
         if descrizione_album:
             return descrizione_album
-        precedente = self.archivio.ultimo_testo(chat_id)
+        precedente = self.archivio.ultimo_testo(
+            chat_id, messaggio.get("message_thread_id"))
         if not precedente:
             return ""
         data_video = messaggio.get("date") or 0
@@ -394,6 +405,19 @@ class Bot:
                 chat_id, messaggio.get("media_group_id"), descrizione)
         return True
 
+    def _ricorda_precedente(self, messaggio, chat_id, mittente, testo):
+        """Ricorda testo/caption come possibile descrizione del prossimo video.
+
+        Vale anche per foto e altri media non-video: nel gruppo Film la
+        scheda del film è una foto con caption lunga, seguita dal video
+        senza caption.
+        """
+        if testo:
+            self.archivio.ricorda_testo(
+                chat_id, testo, mittente, messaggio.get("message_id"),
+                messaggio.get("date") or int(time.time()),
+                thread_id=messaggio.get("message_thread_id"))
+
     # -- update -----------------------------------------------------------
     def gestisci_update(self, update: dict):
         callback = update.get("callback_query")
@@ -417,9 +441,12 @@ class Bot:
             if self._file_video(messaggio):
                 self._indicizza(messaggio, chat_id)
             elif testo and not testo.startswith("/"):
-                self.archivio.ricorda_testo(
-                    chat_id, testo, mittente, messaggio.get("message_id"),
-                    messaggio.get("date") or int(time.time()))
+                self._ricorda_precedente(messaggio, chat_id, mittente, testo)
+            elif not testo:
+                # Foto/documento/audio con caption: è la scheda che precede
+                # il video (es. locandina + trama, poi film senza caption).
+                caption = (messaggio.get("caption") or "").strip()
+                self._ricorda_precedente(messaggio, chat_id, mittente, caption)
             return
 
         if tipo == "private":
@@ -441,10 +468,13 @@ class Bot:
                 # Ricorda anche in privato: può essere la descrizione del
                 # prossimo video importato.
                 if not testo.startswith("/"):
-                    self.archivio.ricorda_testo(
-                        chat_id, testo, mittente, messaggio.get("message_id"),
-                        messaggio.get("date") or int(time.time()))
+                    self._ricorda_precedente(messaggio, chat_id, mittente, testo)
                 self._comando_o_ricerca(chat_id, testo)
+            else:
+                # Foto/media con caption in privato: scheda per il prossimo
+                # video importato, senza rispondere nulla.
+                caption = (messaggio.get("caption") or "").strip()
+                self._ricorda_precedente(messaggio, chat_id, mittente, caption)
 
     def _comando_o_ricerca(self, chat_id, testo):
         if testo.startswith("/"):

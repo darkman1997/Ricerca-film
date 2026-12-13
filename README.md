@@ -9,10 +9,15 @@ Come viene scelta la descrizione, in ordine:
 1. La **caption/didascalia** del video, se c'è.
 2. Negli **album** (più video insieme), la caption di uno degli elementi vale
    per tutti.
-3. Altrimenti il **messaggio di testo immediatamente precedente** nel gruppo,
-   ma solo se è dello **stesso mittente** e arrivato entro **10 minuti**
-   (configurabile, vedi sotto). Questo evita di associare al video frasi a
-   caso di altre persone o vecchie conversazioni.
+3. Altrimenti il **messaggio immediatamente precedente** nel gruppo — testo
+   oppure **caption di una foto/media** (la scheda film tipica: locandina
+   con titolo, hashtag e trama, seguita dal video senza caption; la prima
+   frase sarà il titolo, es. `Blue Cave (2024)`) — ma solo se è dello
+   **stesso mittente** e arrivato entro **10 minuti** (configurabile, vedi
+   sotto). Nei gruppi forum la descrizione precedente è ricordata **per
+   topic**, così le schede non si incrociano tra topic diversi. Questo
+   evita di associare al video frasi a caso di altre persone o vecchie
+   conversazioni.
 
 Vengono indicizzati i **video** e i **documenti video** (mp4, mkv, ecc.);
 le GIF/animazioni sono escluse. I doppioni (stesso video rimandato) non
@@ -163,7 +168,8 @@ python3 -m unittest discover -s tests -v
 ```
 
 Test offline con update finti e invio mockato: caption, messaggio
-precedente (stesso/altro mittente, troppo vecchio), prima frase
+precedente e **foto con caption precedente** (scheda film, stesso/altro
+mittente, troppo vecchia, topic forum separati), prima frase
 (punteggiatura, a capo, link, emoji), album, deduplica, documenti video,
 ricerca, pulsanti callback, import privato, permessi, persistenza
 JSON dello stato e sessione limitata.

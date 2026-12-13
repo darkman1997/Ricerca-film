@@ -18,13 +18,15 @@ T0 = 1_700_000_000
 
 def msg_video(chat_id=GRUPPO, tipo="supergroup", mittente=UTENTE, data=T0,
               caption=None, unique="u1", media_group=None, documento=False,
-              animazione=False):
+              animazione=False, thread=None):
     m = {
         "message_id": abs(hash(unique)) % 100000,
         "date": data,
         "chat": {"id": chat_id, "type": tipo},
         "from": {"id": mittente},
     }
+    if thread is not None:
+        m["message_thread_id"] = thread
     if caption:
         m["caption"] = caption
     if media_group:
@@ -39,12 +41,38 @@ def msg_video(chat_id=GRUPPO, tipo="supergroup", mittente=UTENTE, data=T0,
     return {"message": m}
 
 
-def msg_testo(testo, chat_id=GRUPPO, tipo="supergroup", mittente=UTENTE, data=T0):
-    return {"message": {
+def msg_testo(testo, chat_id=GRUPPO, tipo="supergroup", mittente=UTENTE, data=T0,
+              thread=None):
+    m = {
         "message_id": 1, "date": data,
         "chat": {"id": chat_id, "type": tipo},
         "from": {"id": mittente}, "text": testo,
-    }}
+    }
+    if thread is not None:
+        m["message_thread_id"] = thread
+    return {"message": m}
+
+
+CAPTION_BLUE_CAVE = (
+    "Blue Cave (2024)\n\n#DRAMMATICO\n\nTRAMA:\n\n"
+    "Cem, un ufficiale della Marina, intraprende una spedizione verso "
+    "il sito archeologico preferito della donna della sua vita, Alara: la "
+    "Grotta Azzurra, per sentirsi vicino a lei."
+)
+
+
+def msg_foto(caption=CAPTION_BLUE_CAVE, chat_id=GRUPPO, tipo="supergroup",
+             mittente=UTENTE, data=T0, thread=None):
+    m = {
+        "message_id": 2, "date": data,
+        "chat": {"id": chat_id, "type": tipo},
+        "from": {"id": mittente},
+        "photo": [{"file_id": "foto1", "file_unique_id": "foto-u1"}],
+        "caption": caption,
+    }
+    if thread is not None:
+        m["message_thread_id"] = thread
+    return {"message": m}
 
 
 class Base(unittest.TestCase):
@@ -88,6 +116,10 @@ class TestPrimaFrase(unittest.TestCase):
         self.assertEqual(prima_frase(""), "")
         self.assertEqual(prima_frase("  \n "), "")
 
+    def test_scheda_film_titolo_prima_riga(self):
+        # Caso reale gruppo Film: locandina con caption lunga.
+        self.assertEqual(prima_frase(CAPTION_BLUE_CAVE), "Blue Cave (2024)")
+
     def test_normalizza_accenti(self):
         self.assertEqual(normalizza("Città perché LÀ"), "citta perche la")
 
@@ -119,6 +151,42 @@ class TestIndicizzazione(Base):
         self.bot.gestisci_update(msg_testo("Testo prima.", data=T0))
         self.bot.gestisci_update(msg_video(caption="Caption vera.", data=T0 + 10))
         self.assertEqual(self.archivio.ultimi()[0]["prima_frase"], "Caption vera.")
+
+    def test_foto_con_caption_poi_video_senza_caption(self):
+        self.bot.gestisci_update(msg_foto(data=T0, thread=10))
+        self.bot.gestisci_update(msg_video(data=T0 + 5, thread=10))
+        riga = self.archivio.ultimi()[0]
+        self.assertEqual(riga["prima_frase"], "Blue Cave (2024)")
+        self.assertIn("TRAMA", riga["descrizione"])
+        # E si ritrova cercando il titolo in privato.
+        self.chiamate.clear()
+        self.bot.gestisci_update(msg_testo(
+            "blue cave", chat_id=UTENTE, tipo="private", data=T0 + 60))
+        self.assertIn("sendVideo", self.metodi())
+
+    def test_caption_foto_altro_mittente_non_agganciata(self):
+        self.bot.gestisci_update(msg_foto(mittente=ALTRO, data=T0))
+        self.bot.gestisci_update(msg_video(mittente=UTENTE, data=T0 + 5))
+        self.assertEqual(self.archivio.ultimi()[0]["descrizione"], "")
+
+    def test_caption_foto_troppo_vecchia_non_agganciata(self):
+        self.bot.gestisci_update(msg_foto(data=T0))
+        self.bot.gestisci_update(msg_video(data=T0 + 3600))
+        self.assertEqual(self.archivio.ultimi()[0]["descrizione"], "")
+
+    def test_caption_video_vince_sulla_foto_precedente(self):
+        self.bot.gestisci_update(msg_foto(data=T0))
+        self.bot.gestisci_update(msg_video(caption="Titolo vero.", data=T0 + 5))
+        self.assertEqual(self.archivio.ultimi()[0]["prima_frase"], "Titolo vero.")
+
+    def test_topic_diversi_non_si_incrocciano(self):
+        self.bot.gestisci_update(msg_foto(data=T0, thread=10))
+        # Video in un altro topic: la scheda del topic 10 non vale.
+        self.bot.gestisci_update(msg_video(unique="altro-topic", data=T0 + 5, thread=20))
+        self.assertEqual(self.archivio.ultimi()[0]["descrizione"], "")
+        # Nello stesso topic invece si aggancia.
+        self.bot.gestisci_update(msg_video(unique="stesso-topic", data=T0 + 6, thread=10))
+        self.assertEqual(self.archivio.ultimi()[0]["prima_frase"], "Blue Cave (2024)")
 
     def test_dedup(self):
         self.bot.gestisci_update(msg_video(caption="Uno.", unique="dup"))
@@ -226,6 +294,15 @@ class TestImportPrivato(Base):
                                            unique="imp2", data=T0 + 30))
         self.assertEqual(self.archivio.ultimi()[0]["prima_frase"],
                          "Descrizione scritta prima.")
+
+
+    def test_foto_con_caption_poi_video_in_privato(self):
+        self.bot.gestisci_update(msg_foto(chat_id=UTENTE, tipo="private", data=T0))
+        self.assertEqual(self.chiamate, [])  # nessuna risposta alla foto
+        self.bot.gestisci_update(msg_video(chat_id=UTENTE, tipo="private",
+                                           unique="imp3", data=T0 + 30))
+        self.assertEqual(self.archivio.ultimi()[0]["prima_frase"],
+                         "Blue Cave (2024)")
 
 
 class TestStatoJsonESessione(Base):
