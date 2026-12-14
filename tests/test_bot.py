@@ -778,6 +778,30 @@ class TestSerieStagioni(Base):
         }})
         self.assertFalse(self.archivio.ha_visto(UTENTE, primo["id"]))
 
+    def test_episodio_due_righe_con_scheda(self):
+        self.bot.gestisci_update(msg_foto(
+            caption="Supergirl (2016)\n\n#sci-fi\n\nTRAMA:\n\nKara."))
+        self.bot.gestisci_update(msg_video(
+            caption="EPISODIO 1\nVia, più veloce della luce!",
+            unique="sg1", data=T0 + 1))
+        self.assertEqual(
+            self.archivio.video[0]["prima_frase"],
+            "Supergirl (2016) EPISODIO 1 Via, più veloce della luce!")
+
+    def test_gruppi_lesson_e_numero_finale(self):
+        for i in range(44):
+            self.bot.gestisci_update(msg_video(
+                caption=f"GTO - Great Teacher Onizuka Lesson {i:02d}",
+                unique=f"gto{i}", data=T0 + i))
+        for i in range(1, 8):
+            self.bot.gestisci_update(msg_video(
+                caption=f"LA SIGNORA IN ROSA {i}", unique=f"rosa{i}",
+                data=T0 + 100 + i))
+        nomi = {g["nome"]: len(g["episodi"])
+                for g in self.archivio.gruppi_serie()}
+        self.assertEqual(nomi.get("GTO - Great Teacher Onizuka"), 44)
+        self.assertEqual(nomi.get("LA SIGNORA IN ROSA"), 7)
+
 
 if __name__ == "__main__":
     unittest.main()

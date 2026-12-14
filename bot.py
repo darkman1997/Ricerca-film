@@ -172,13 +172,19 @@ def etichetta_episodio(caption: str) -> str:
     Esempi riconosciuti: 1x01, S01E02, Ep. 3, Episodio 3, puntata 3,
     un numero breve da solo. Altrimenti stringa vuota.
     """
-    testo = re.sub(r"\s+", " ", (caption or "").strip()).strip(" -–—|.")
-    if not testo or "\n" in (caption or "").strip():
-        # Una caption su più righe è una descrizione vera, non un'etichetta.
-        if "\n" in (caption or ""):
-            return ""
+    righe = [r.strip() for r in (caption or "").splitlines() if r.strip()]
+    if not righe:
+        return ""
+    testo = re.sub(r"\s+", " ", righe[0]).strip(" -–—|.")
     for pattern in _PATTERN_EPISODIO:
         if pattern.match(testo):
+            # Caption su due righe "EPISODIO 1\nTitolo episodio":
+            # l'etichetta include il titolo, la scheda dà la serie.
+            if len(righe) > 1:
+                seconda = re.sub(r"\s+", " ", righe[1]).strip(" -–—|")
+                if (seconda and not seconda.startswith("#")
+                        and not re.match(r"(?i)trama\b", seconda)):
+                    return f"{testo} {seconda}"[:200]
             return testo
     return ""
 
@@ -195,7 +201,10 @@ _PATTERN_SERIE = (
     # Serie [Stagione N] 1. Titolo episodio
     (re.compile(r"^(.+?)(?:\s+stagione\s+(\d{1,2}))?\s+(\d{1,3})\.\s+(.+)$", re.I), False),
     # Serie Episodio 4 [titolo] (stagione ignota: 0)
-    (re.compile(r"^(.+?)\s+(?:episodio|ep\.?|puntata)\s+(\d{1,3})(?:\s+(.+))?$", re.I), None),
+    (re.compile(r"^(.+?)\s+(?:episodio|ep\.?|puntata|lesson|lezione)\s+(\d{1,3})(?:\s+(.+))?$", re.I), None),
+    # Serie 42 (numero finale: telenovele/anime lunghi; il gruppo
+    # richiede almeno 5 episodi, vedi gruppi_serie)
+    (re.compile(r"^(.+?)\s+(\d{1,3})$", re.I), "finale"),
 )
 
 
@@ -220,6 +229,9 @@ def analizza_episodio(frase: str):
             stagione = int(match.group(2)) if match.group(2) else 1
             numero = int(match.group(3))
             etichetta = f"{numero}. {match.group(4)}"
+        elif con_stagione == "finale":
+            stagione, numero = 0, int(match.group(2))
+            etichetta = f"Episodio {numero}"
         else:
             stagione, numero, resto = 0, int(match.group(2)), match.group(3) or ""
             etichetta = f"Episodio {numero}" + (f" {resto}" if resto else "")
@@ -440,6 +452,20 @@ class Archivio:
         risultato = []
         for gruppo in gruppi.values():
             if len(gruppo["episodi"]) < minimo:
+                continue
+            # Gruppi da solo numero finale ("LA SIGNORA IN ROSA 42"):
+            # veri solo se tanti e con numerazione plausibile, così i
+            # sequel dei film (Sharknado 2, 3...) non diventano serie.
+            numeri = [n for n, _, _ in gruppo["episodi"]]
+            solo_finale = all(
+                re.search(r"\s\d{1,3}$", r.get("prima_frase", ""))
+                and not re.search(r"(?i)(episodio|ep\.?|puntata|lesson|lezione)\s+\d+$",
+                                  r.get("prima_frase", ""))
+                and not re.search(r"\d+\.\s", r.get("prima_frase", ""))
+                and not re.search(r"\d+x\d+", r.get("prima_frase", ""))
+                for _, _, r in gruppo["episodi"])
+            if solo_finale and not (
+                    len(numeri) >= 5 and max(numeri) <= len(numeri) + 5):
                 continue
             gruppo["episodi"].sort(key=lambda e: (e[0], e[2]["data"], e[2]["id"]))
             risultato.append(gruppo)
