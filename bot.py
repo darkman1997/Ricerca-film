@@ -550,6 +550,25 @@ class Archivio:
                                   "prossimo": prossimo})
         return risultato
 
+    def prossimo_episodio(self, riga):
+        """Episodio successivo nella stessa serie (anche stagione dopo)."""
+        analisi = analizza_episodio(riga.get("prima_frase", ""))
+        if not analisi:
+            return None
+        serie, stagione, numero, _ = analisi
+        candidati = []
+        for altra in self.video:
+            if altra["id"] == riga["id"]:
+                continue
+            a = analizza_episodio(altra.get("prima_frase", ""))
+            if a and normalizza(a[0]) == normalizza(serie):
+                candidati.append((a[1], a[2], altra))
+        candidati.sort(key=lambda x: (x[0], x[1]))
+        for st, num, altra in candidati:
+            if (st, num) > (stagione, numero):
+                return altra
+        return None
+
     def salva_video(self, *, file_id, file_unique_id, descrizione, gruppo_id,
                     message_id, media_group_id, data,
                     frase_pronta=False, categoria=None,
@@ -778,10 +797,17 @@ class Bot:
         if utente_id is not None and analizza_episodio(riga.get("prima_frase", "")):
             # Aprirlo = vederlo: segna visto, con pulsante per correggere.
             self.archivio.segna_visto(utente_id, riga["id"], True)
-            parametri["reply_markup"] = {"inline_keyboard": [[{
+            pulsanti = [[{
                 "text": "✅ Visto — tocca per segnare non visto",
                 "callback_data": f"nonvisto:{riga['id']}",
-            }]]}
+            }]]
+            prossimo = self.archivio.prossimo_episodio(riga)
+            if prossimo:
+                pulsanti.append([{
+                    "text": "⏭️ Prossimo episodio",
+                    "callback_data": f"video:{prossimo['id']}",
+                }])
+            parametri["reply_markup"] = {"inline_keyboard": pulsanti}
         return self.invia("sendVideo", parametri)
 
     def _lista(self, chat_id, righe, titolo, mostra_cartella=False):
