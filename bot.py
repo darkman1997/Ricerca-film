@@ -145,6 +145,16 @@ def episodio_con_titolo(caption: str) -> str:
     return f"{int(match.group(1))}. {titolo}"[:200]
 
 
+def estrai_trama(testo: str) -> str:
+    """Trama breve da una scheda: dopo TRAMA:, max 400 caratteri."""
+    testo = testo or ""
+    match = re.search(r"(?i)\btrama\s*:\s*(.+)", testo, re.S)
+    if not match:
+        return ""
+    trama = re.sub(r"\s+", " ", match.group(1)).strip()
+    return trama[:400].strip()
+
+
 def titolo_scheda(testo: str) -> str:
     """Titolo da una scheda: prima frase + stagione se dichiarata.
 
@@ -572,7 +582,7 @@ class Archivio:
     def salva_video(self, *, file_id, file_unique_id, descrizione, gruppo_id,
                     message_id, media_group_id, data,
                     frase_pronta=False, categoria=None,
-                    thread_id=None) -> tuple[int, bool]:
+                    thread_id=None, locandina=None, trama=None) -> tuple[int, bool]:
         """Ritorna (id, nuovo). Deduplica per file_unique_id.
 
         Se il video era già presente senza prima frase e ora ne ha una,
@@ -596,6 +606,12 @@ class Archivio:
                 if frase and povero and frase != esistente:
                     riga["prima_frase"] = frase
                     self._segna()
+                if locandina and not riga.get("locandina"):
+                    riga["locandina"] = locandina
+                    self._segna()
+                if trama and not riga.get("trama"):
+                    riga["trama"] = trama
+                    self._segna()
                 attuale = self.categoria_video(riga)
                 if categoria != SENZA_CARTELLA and (
                         attuale == SENZA_CARTELLA
@@ -616,11 +632,35 @@ class Archivio:
             "message_id": message_id,
             "media_group_id": media_group_id,
             "data": data,
+            "locandina": locandina,
+            "trama": trama or "",
         }
         self._prossimo_id += 1
         self.video.append(riga)
         self._segna()
         return riga["id"], True
+
+    def aggancia_scheda(self, titolo, locandina=None, trama=None) -> int:
+        """Attacca locandina/trama ai video il cui titolo inizia così.
+
+        Serve al recupero copertine: si reinoltrano solo le schede foto
+        e il bot le aggancia ai film/episodi già in archivio.
+        """
+        chiave = normalizza(titolo_scheda(titolo))
+        if not chiave or (not locandina and not trama):
+            return 0
+        agganciati = 0
+        for riga in self.video:
+            frase = normalizza(riga.get("prima_frase", ""))
+            if frase == chiave or frase.startswith(chiave + " "):
+                if locandina and not riga.get("locandina"):
+                    riga["locandina"] = locandina
+                    agganciati += 1
+                    self._segna()
+                if trama and not riga.get("trama"):
+                    riga["trama"] = trama
+                    self._segna()
+        return agganciati
 
     def completa_album(self, gruppo_id, media_group_id, descrizione,
                        frase_pronta=False, categoria=None) -> None:
@@ -659,11 +699,12 @@ class Archivio:
         return f"{chat_id}:{thread_id}"
 
     def ricorda_testo(self, chat_id, testo, mittente_id, message_id, data,
-                      thread_id=None) -> None:
-        # Si ricorda solo la prima frase: la trama non va tenuta.
+                      thread_id=None, locandina=None) -> None:
+        # Titolo + locandina + trama breve della scheda, per la scheda film.
         self.ultimi_testi[self._chiave_testo(chat_id, thread_id)] = {
             "chat_id": chat_id, "thread_id": thread_id,
             "testo": titolo_scheda(testo),
+            "locandina": locandina, "trama": estrai_trama(testo),
             "mittente_id": mittente_id, "message_id": message_id, "data": data,
         }
         self._segna()
@@ -807,8 +848,51 @@ class Bot:
                     "text": "⏭️ Prossimo episodio",
                     "callback_data": f"video:{prossimo['id']}",
                 }])
+            if riga.get("locandina") or riga.get("trama"):
+                pulsanti.append([{
+                    "text": "ℹ️ Scheda film",
+                    "callback_data": f"scheda:{riga['id']}",
+                }])
             parametri["reply_markup"] = {"inline_keyboard": pulsanti}
+        elif riga.get("locandina") or riga.get("trama"):
+            parametri["reply_markup"] = {"inline_keyboard": [[{
+                "text": "ℹ️ Scheda film",
+                "callback_data": f"scheda:{riga['id']}",
+            }]]}
         return self.invia("sendVideo", parametri)
+
+    def _manda_scheda(self, chat_id, riga):
+        titolo = riga.get("prima_frase") or "Senza titolo"
+        categoria = self.archivio.categoria_video(riga)
+        testo = f"🎬 {titolo}"
+        if categoria != SENZA_CARTELLA:
+            testo += f"\n📁 {categoria}"
+        if riga.get("trama"):
+            testo += f"\n\n{riga['trama']}"
+        pulsanti = [[{"text": "▶️ Guarda",
+                      "callback_data": f"video:{riga['id']}"}]]
+        if riga.get("locandina"):
+            return self.invia("sendPhoto", {
+                "chat_id": chat_id, "photo": riga["locandina"],
+                "caption": testo[:1024],
+                "reply_markup": {"inline_keyboard": pulsanti},
+            })
+        return self._messaggio(chat_id, testo, pulsanti)
+
+    def _manda_menu(self, chat_id):
+        pulsanti = [
+            [{"text": "🔍 Cerca un film", "callback_data": "menu:cerca"},
+             {"text": "📁 Cartelle", "callback_data": "menu:cartelle"}],
+            [{"text": "📺 Serie TV", "callback_data": "menu:serie"},
+             {"text": "▶️ Continua", "callback_data": "menu:continua"}],
+            [{"text": "🆕 Ultimi aggiunti", "callback_data": "menu:ultimi"},
+             {"text": "🎲 Film a caso", "callback_data": "menu:casuale"}],
+        ]
+        self._messaggio(
+            chat_id,
+            "🎬 Benvenuto! Cosa vuoi guardare?\n"
+            "Puoi anche scrivere direttamente il titolo da cercare.",
+            pulsanti)
 
     def _lista(self, chat_id, righe, titolo, mostra_cartella=False):
         pulsanti = []
@@ -1057,6 +1141,12 @@ class Bot:
             return None
         frase = self._frase_per(messaggio, chat_id)
         categoria = self._categoria_per(messaggio, chat_id, tipo_chat)
+        scheda = self.archivio.ultimo_testo(
+            chat_id, messaggio.get("message_thread_id")) or {}
+        data_video = messaggio.get("date") or int(time.time())
+        if not (scheda.get("data") is not None
+                and 0 <= data_video - scheda["data"] <= self.finestra_secondi):
+            scheda = {}
         self.archivio.salva_video(
             file_id=file_video[0],
             file_unique_id=file_video[1],
@@ -1068,6 +1158,8 @@ class Bot:
             data=messaggio.get("date") or int(time.time()),
             categoria=categoria,
             thread_id=messaggio.get("message_thread_id"),
+            locandina=scheda.get("locandina"),
+            trama=scheda.get("trama"),
         )
         # Se la caption è arrivata su un elemento dell'album, completa gli altri.
         if messaggio.get("caption"):
@@ -1084,10 +1176,17 @@ class Bot:
         senza caption.
         """
         if testo:
+            foto = messaggio.get("photo") or []
+            locandina = foto[-1].get("file_id") if foto else None
             self.archivio.ricorda_testo(
                 chat_id, testo, mittente, messaggio.get("message_id"),
                 messaggio.get("date") or int(time.time()),
-                thread_id=messaggio.get("message_thread_id"))
+                thread_id=messaggio.get("message_thread_id"),
+                locandina=locandina)
+            if locandina:
+                # Recupero copertine / scheda di un film già in archivio.
+                self.archivio.aggancia_scheda(
+                    testo, locandina, estrai_trama(testo))
             # Nuova scheda/descrizione: diventa il titolo corrente della
             # serie (sostituisce quello precedente) per gli episodi.
             if not etichetta_episodio(testo):
@@ -1189,7 +1288,9 @@ class Bot:
             comando, _, resto = testo[1:].partition(" ")
             comando = comando.split("@")[0].lower()
             resto = resto.strip()
-            if comando in ("start", "aiuto"):
+            if comando == "start":
+                self._manda_menu(chat_id)
+            elif comando == "aiuto":
                 self._messaggio(chat_id, (
                     "Ciao! Indicizzo i video del gruppo e li ritrovo per descrizione.\n\n"
                     "• /cerca <parole> — cerca un video (o scrivi direttamente le parole)\n"
@@ -1235,7 +1336,38 @@ class Bot:
         self.invia("answerCallbackQuery", {"callback_query_id": callback.get("id")})
         if not self._utente_ok(mittente) or chat_id is None:
             return
-        if dati.startswith("video:"):
+        if dati.startswith("menu:"):
+            scelta = dati.split(":", 1)[1]
+            if scelta == "cerca":
+                self._messaggio(chat_id, "🔍 Scrivi il titolo o qualche parola del film che cerchi.")
+            elif scelta == "cartelle":
+                self._mostra_cartelle(chat_id)
+            elif scelta == "serie":
+                self._mostra_serie(chat_id, mittente)
+            elif scelta == "continua":
+                self._mostra_continua(chat_id, mittente)
+            elif scelta == "ultimi":
+                righe = self.archivio.ultimi()
+                if righe:
+                    self._lista(chat_id, righe, "🆕 Ultimi video indicizzati:")
+                else:
+                    self._messaggio(chat_id, "Archivio vuoto.")
+            elif scelta == "casuale":
+                import random
+                film = [r for r in self.archivio.video
+                        if not analizza_episodio(r.get("prima_frase", ""))]
+                if film:
+                    self._manda_scheda(chat_id, random.choice(film))
+                else:
+                    self._messaggio(chat_id, "Archivio vuoto.")
+        elif dati.startswith("scheda:"):
+            try:
+                riga = self.archivio.per_id(int(dati.split(":", 1)[1]))
+            except ValueError:
+                riga = None
+            if riga:
+                self._manda_scheda(chat_id, riga)
+        elif dati.startswith("video:"):
             try:
                 riga = self.archivio.per_id(int(dati.split(":", 1)[1]))
             except ValueError:

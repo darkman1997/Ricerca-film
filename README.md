@@ -235,3 +235,12 @@ nella cartella della stagione i visti hanno ✅, il prossimo da vedere
 ▶️, e la cartella mostra il progresso ("visti 5"). Sotto il video un
 pulsante permette di segnarlo di nuovo come non visto. `/continua`
 elenca le serie iniziate col prossimo episodio da guardare.
+
+## Menu, copertine e scheda film
+
+`/start` mostra un menu con pulsanti (Cerca, Cartelle, Serie, Continua,
+Ultimi, Film a caso). Dalla scheda foto che precede il video vengono
+salvate locandina e trama breve (max 400 caratteri): sotto il video
+compare "ℹ️ Scheda film" con copertina, titolo, cartella e trama.
+Reinoltrare in privato una scheda foto aggancia locandina/trama ai
+film già in archivio con quel titolo (recupero copertine).

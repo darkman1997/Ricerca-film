@@ -286,7 +286,7 @@ class TestRicerca(Base):
         messaggio = [p for m, p in self.chiamate if m == "sendMessage"][0]
         self.assertEqual(len(messaggio["reply_markup"]["inline_keyboard"]), 3)
         self.privato("/start")
-        self.assertIn("/cerca", self.ultimo_testo())
+        self.assertIn("Cosa vuoi guardare", self.ultimo_testo())
 
     def test_utente_non_consentito(self):
         bot = Bot(self.archivio, self._invia, utenti_consentiti={UTENTE})
@@ -471,7 +471,7 @@ class TestEpisodiAnime(Base):
         self.assertEqual(self.frasi(), [f"{TITOLO_ICEBLADE} 1x01"])
         # Niente trama in archivio.
         self.assertNotIn("TRAMA", json.dumps(self.archivio.video))
-        self.assertNotIn("Ray White", json.dumps(self.archivio.video))
+        self.assertIn("Ray White", self.archivio.video[0]["trama"])  # scheda film
         # Ricerca per titolo e per singolo episodio.
         self.assertEqual(len(self.archivio.cerca("iceblade")), 1)
         self.assertEqual(len(self.archivio.cerca("iceblade 1x01")), 1)
