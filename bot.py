@@ -110,9 +110,19 @@ def prima_frase(testo: str) -> str:
     # Prima riga non vuota, se l'a capo arriva prima della punteggiatura.
     righe = [r.strip() for r in pulito.splitlines() if r.strip()]
     candidato = righe[0] if righe else ""
-    match = re.search(r"(?<!\d)[.!?…]+(?=\s|$)|(?<=\d)[.!?…]+(?=\s|$)", candidato)
-    if match:
-        candidato = candidato[: match.end()]
+    # Il punto di un'abbreviazione (Dr. House, Ep. 1, Sig. Rossi) o di
+    # un'iniziale non chiude la frase: altrimenti resta solo "Dr.".
+    abbreviazioni = {"dr", "dott", "ep", "sig", "sigra", "prof", "mr",
+                     "mrs", "ms", "st", "ing", "avv", "gen", "cap"}
+    for match in re.finditer(r"[.!?…]+(?=\s|$)", candidato):
+        prima = candidato[:match.start()]
+        parola = re.search(r"([A-Za-zÀ-ÿ]+)$", prima)
+        if (match.group().startswith(".") and parola
+                and (parola.group(1).lower() in abbreviazioni
+                     or len(parola.group(1)) == 1)):
+            continue
+        candidato = candidato[:match.end()]
+        break
     candidato = re.sub(r"\s+", " ", candidato).strip(" -–—|")
     return candidato[:300].strip()
 
@@ -175,7 +185,18 @@ def etichetta_episodio(caption: str) -> str:
     righe = [r.strip() for r in (caption or "").splitlines() if r.strip()]
     if not righe:
         return ""
-    testo = re.sub(r"\s+", " ", righe[0]).strip(" -–—|.")
+    testo = re.sub(r"\s+", " ", righe[0]).strip(" -–—|")
+    # "Ep. 1 sincronismo" / "Ep.3 finalmente": etichetta + titolo.
+    match_ep = re.match(
+        r"^(?:ep\.?|episodio|puntata)\s*(\d{1,3})x(\d{1,3})\s+(\S.*)$",
+        testo, re.I)
+    if match_ep:
+        return (f"{int(match_ep.group(1))}x{int(match_ep.group(2)):02d} "
+                f"{match_ep.group(3)}")[:200]
+    match_ep = re.match(
+        r"^(?:ep\.?|episodio|puntata)\s*(\d{1,3})\s+(\S.*)$", testo, re.I)
+    if match_ep and not re.match(r"(?i)s\d+\b", match_ep.group(2)):
+        return f"Episodio {int(match_ep.group(1))} {match_ep.group(2)}"[:200]
     for pattern in _PATTERN_EPISODIO:
         if pattern.match(testo):
             # Caption su due righe "EPISODIO 1\nTitolo episodio":
@@ -194,14 +215,22 @@ def etichetta_episodio(caption: str) -> str:
 # 1. Chuck vs. Mister Colt", "Walker Texas Ranger 6x04 ...") si ricava
 # serie + stagione + numero, per raggruppare gli episodi in cartelle.
 _PATTERN_SERIE = (
+    # 01x01 - Serie - Titolo episodio (numero davanti)
+    (re.compile(r"^(\d{1,2})x(\d{1,3})\s*[-–—]\s*(.+?)\s*[-–—]\s*(.+)$", re.I), "davanti"),
+    # S2E1 - Serie [- Titolo]
+    (re.compile(r"^s(\d{1,2})e(\d{1,3})\s*[-–—]\s*(.+?)(?:\s*[-–—]\s*(.+))?$", re.I), "davanti"),
+    # Serie stagione 1 Ep.1 [titolo] / Serie stagione 1 episodio 1
+    (re.compile(r"^(.+?)\s+stagione\s+(\d{1,2})\s+(?:ep\.?|episodio|puntata)\s*(\d{1,3})(?:\s+(.+))?$", re.I), True),
     # Serie 1x04 [titolo episodio]
     (re.compile(r"^(.+?)\s+(\d{1,2})x(\d{1,3})(?:\s+(.+))?$", re.I), True),
     # Serie S01E04 [titolo]
     (re.compile(r"^(.+?)\s+s(\d{1,2})e(\d{1,3})(?:\s+(.+))?$", re.I), True),
     # Serie [Stagione N] 1. Titolo episodio
     (re.compile(r"^(.+?)(?:\s+stagione\s+(\d{1,2}))?\s+(\d{1,3})\.\s+(.+)$", re.I), False),
+    # Serie Episodio 1 S2 [(Episodio 25)]
+    (re.compile(r"^(.+?)\s+(?:episodio|ep\.?)\s*(\d{1,3})\s+s(\d{1,2})\b.*$", re.I), "episodio_s"),
     # Serie Episodio 4 [titolo] (stagione ignota: 0)
-    (re.compile(r"^(.+?)\s+(?:episodio|ep\.?|puntata|lesson|lezione)\s+(\d{1,3})(?:\s+(.+))?$", re.I), None),
+    (re.compile(r"^(.+?)\s+(?:episodio|ep\.?|puntata|lesson|lezione)\s*(\d{1,3})(?:\s+(.+))?$", re.I), None),
     # Serie 42 (numero finale: telenovele/anime lunghi; il gruppo
     # richiede almeno 5 episodi, vedi gruppi_serie)
     (re.compile(r"^(.+?)\s+(\d{1,3})$", re.I), "finale"),
@@ -217,6 +246,14 @@ def analizza_episodio(frase: str):
         match = pattern.match(testo)
         if not match:
             continue
+        if con_stagione == "davanti":
+            stagione, numero = int(match.group(1)), int(match.group(2))
+            serie = match.group(3).strip(" -–—|")
+            resto = (match.group(4) or "").strip(" -–—|")
+            if not serie or not any(c.isalpha() for c in serie):
+                continue
+            etichetta = f"{stagione}x{numero:02d}" + (f" {resto}" if resto else "")
+            return serie, stagione, numero, etichetta[:120]
         serie = match.group(1).strip(" -–—|")
         if not serie or not any(c.isalpha() for c in serie):
             continue
@@ -229,6 +266,9 @@ def analizza_episodio(frase: str):
             stagione = int(match.group(2)) if match.group(2) else 1
             numero = int(match.group(3))
             etichetta = f"{numero}. {match.group(4)}"
+        elif con_stagione == "episodio_s":
+            stagione, numero = int(match.group(3)), int(match.group(2))
+            etichetta = f"{stagione}x{numero:02d}"
         elif con_stagione == "finale":
             stagione, numero = 0, int(match.group(2))
             etichetta = f"Episodio {numero}"

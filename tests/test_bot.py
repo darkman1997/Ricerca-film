@@ -732,7 +732,7 @@ class TestSerieStagioni(Base):
 
     def test_reinoltro_aggiorna_titolo_povero(self):
         self.bot.gestisci_update(msg_video(caption="1.", unique="x1", data=T0))
-        self.assertEqual(self.archivio.video[0]["prima_frase"], "1")
+        self.assertEqual(self.archivio.video[0]["prima_frase"], "1.")
         self._scheda_chuck(data=T0 + 5)
         self.bot.gestisci_update(msg_video(
             caption="1. Chuck vs. i servizi segreti", unique="x1",
