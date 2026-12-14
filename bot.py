@@ -814,8 +814,10 @@ class Bot:
         for gruppo in in_corso[:20]:
             _, etichetta, riga = gruppo["prossimo"]
             pulsanti.append([{
-                "text": (f"▶️ {gruppo['nome']} — {etichetta} "
-                         f"({gruppo['visti']}/{len(gruppo['episodi'])} visti)")[:60],
+                "text": (f"▶️ {gruppo['serie']} "
+                         + (f"S{gruppo['stagione']} · " if gruppo["stagione"] else "")
+                         + f"{etichetta} "
+                         f"({gruppo['visti']}/{len(gruppo['episodi'])})")[:60],
                 "callback_data": f"video:{riga['id']}",
             }])
         self._messaggio(chat_id, "Continua da dove eri rimasto:", pulsanti)

@@ -769,7 +769,7 @@ class TestSerieStagioni(Base):
         messaggio = [p for m, p in self.chiamate if m == "sendMessage"][0]
         pulsante = messaggio["reply_markup"]["inline_keyboard"][0][0]
         self.assertIn("2. Chuck vs. episodio 2", pulsante["text"])
-        self.assertIn("1/3 visti", pulsante["text"])
+        self.assertIn("(1/3)", pulsante["text"])
         # Correggo: non visto.
         self.bot.gestisci_update({"callback_query": {
             "id": "cb-nv", "from": {"id": UTENTE},
