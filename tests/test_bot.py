@@ -717,7 +717,7 @@ class TestSerieStagioni(Base):
         }})
         messaggio = [p for m, p in self.chiamate if m == "sendMessage"][0]
         testi = [b[0]["text"] for b in messaggio["reply_markup"]["inline_keyboard"]]
-        self.assertEqual(testi, ["1. Chuck vs. episodio 1",
+        self.assertEqual(testi, ["▶️ 1. Chuck vs. episodio 1",
                                  "2. Chuck vs. episodio 2",
                                  "3. Chuck vs. episodio 3"])
 
@@ -748,6 +748,35 @@ class TestSerieStagioni(Base):
         self.assertEqual(self.archivio.cartelle(), [("Topic 167135", 1)])
         self.privato(f"#topic {GRUPPO} 167135 Film Horror")
         self.assertEqual(self.archivio.cartelle(), [("Film Horror", 1)])
+
+    def test_episodi_visti_e_continua(self):
+        self._scheda_chuck()
+        for i in (1, 2, 3):
+            self.bot.gestisci_update(msg_video(
+                caption=f"{i}. Chuck vs. episodio {i}", unique=f"c{i}",
+                data=T0 + i))
+        # Apro il primo episodio dal pulsante: diventa visto.
+        primo = self.archivio.video[0]
+        self.bot.gestisci_update({"callback_query": {
+            "id": "cb-v", "from": {"id": UTENTE},
+            "data": f"video:{primo['id']}",
+            "message": {"chat": {"id": UTENTE, "type": "private"}},
+        }})
+        self.assertTrue(self.archivio.ha_visto(UTENTE, primo["id"]))
+        # /continua propone il secondo episodio.
+        self.chiamate.clear()
+        self.privato("/continua")
+        messaggio = [p for m, p in self.chiamate if m == "sendMessage"][0]
+        pulsante = messaggio["reply_markup"]["inline_keyboard"][0][0]
+        self.assertIn("2. Chuck vs. episodio 2", pulsante["text"])
+        self.assertIn("1/3 visti", pulsante["text"])
+        # Correggo: non visto.
+        self.bot.gestisci_update({"callback_query": {
+            "id": "cb-nv", "from": {"id": UTENTE},
+            "data": f"nonvisto:{primo['id']}",
+            "message": {"chat": {"id": UTENTE, "type": "private"}},
+        }})
+        self.assertFalse(self.archivio.ha_visto(UTENTE, primo["id"]))
 
 
 if __name__ == "__main__":

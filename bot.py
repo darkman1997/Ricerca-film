@@ -21,6 +21,7 @@ COMANDI = [
     {"command": "cerca", "description": "Cerca un video per descrizione"},
     {"command": "cartelle", "description": "Sfoglia i video per cartella (topic)"},
     {"command": "serie", "description": "Cartelle delle serie, per stagione"},
+    {"command": "continua", "description": "Riprendi le serie che stai guardando"},
     {"command": "ultimi", "description": "Mostra gli ultimi video indicizzati"},
     {"command": "quanti", "description": "Quanti video ci sono in archivio"},
     {"command": "aiuto", "description": "Mostra l'aiuto"},
@@ -262,6 +263,8 @@ class Archivio:
         self.nomi_topic: dict[str, str] = {}
         self.cartelle_nomi: dict[str, str] = {}
         self.cartelle_import: dict[str, dict] = {}
+        # Episodi visti per utente: user_id -> [video_id, ...]
+        self.visti: dict[str, list[int]] = {}
         self.meta: dict[str, str] = {}
         self._prossimo_id = 1
         self._sporco = False
@@ -273,6 +276,7 @@ class Archivio:
             self.nomi_topic = dati.get("nomi_topic", {})
             self.cartelle_nomi = dati.get("cartelle_nomi", {})
             self.cartelle_import = dati.get("cartelle_import", {})
+            self.visti = dati.get("visti", {})
             self.meta = dati.get("meta", {})
             self._prossimo_id = dati.get("prossimo_id", len(self.video) + 1)
             self._ripulisci_descrizioni_intere()
@@ -317,6 +321,7 @@ class Archivio:
             "nomi_topic": self.nomi_topic,
             "cartelle_nomi": self.cartelle_nomi,
             "cartelle_import": self.cartelle_import,
+            "visti": self.visti,
             "meta": self.meta,
             "prossimo_id": self._prossimo_id,
         }
@@ -446,6 +451,38 @@ class Archivio:
             if gruppo["id"] == serie_id:
                 return gruppo
         return None
+
+    # -- episodi visti ----------------------------------------------------
+    def segna_visto(self, utente_id, video_id: int, visto=True) -> None:
+        if utente_id is None:
+            return
+        elenco = self.visti.setdefault(str(utente_id), [])
+        if visto and video_id not in elenco:
+            elenco.append(video_id)
+            self._segna()
+        elif not visto and video_id in elenco:
+            elenco.remove(video_id)
+            self._segna()
+
+    def ha_visto(self, utente_id, video_id: int) -> bool:
+        return video_id in self.visti.get(str(utente_id), [])
+
+    def quanti_visti(self, utente_id, gruppo: dict) -> int:
+        visti = set(self.visti.get(str(utente_id), []))
+        return sum(1 for _, _, r in gruppo["episodi"] if r["id"] in visti)
+
+    def serie_in_corso(self, utente_id) -> list[dict]:
+        """Serie/stagioni iniziate e non finite, col prossimo episodio."""
+        risultato = []
+        for gruppo in self.gruppi_serie():
+            visti = self.quanti_visti(utente_id, gruppo)
+            if 0 < visti < len(gruppo["episodi"]):
+                prossimo = next(
+                    (e for e in gruppo["episodi"]
+                     if not self.ha_visto(utente_id, e[2]["id"])), None)
+                risultato.append({**gruppo, "visti": visti,
+                                  "prossimo": prossimo})
+        return risultato
 
     def salva_video(self, *, file_id, file_unique_id, descrizione, gruppo_id,
                     message_id, media_group_id, data,
@@ -659,16 +696,24 @@ class Bot:
             parametri["reply_markup"] = {"inline_keyboard": pulsanti}
         return self.invia("sendMessage", parametri)
 
-    def _manda_video(self, chat_id, riga):
+    def _manda_video(self, chat_id, riga, utente_id=None):
         caption = riga["prima_frase"] or "Video senza descrizione"
         categoria = self.archivio.categoria_video(riga)
         if categoria != SENZA_CARTELLA:
             caption += f"\n📁 {categoria}"
-        return self.invia("sendVideo", {
+        parametri = {
             "chat_id": chat_id,
             "video": riga["file_id"],
             "caption": caption,
-        })
+        }
+        if utente_id is not None and analizza_episodio(riga.get("prima_frase", "")):
+            # Aprirlo = vederlo: segna visto, con pulsante per correggere.
+            self.archivio.segna_visto(utente_id, riga["id"], True)
+            parametri["reply_markup"] = {"inline_keyboard": [[{
+                "text": "✅ Visto — tocca per segnare non visto",
+                "callback_data": f"nonvisto:{riga['id']}",
+            }]]}
+        return self.invia("sendVideo", parametri)
 
     def _lista(self, chat_id, righe, titolo, mostra_cartella=False):
         pulsanti = []
@@ -701,7 +746,7 @@ class Bot:
                                  "gli ultimi titoli.", pulsanti)
 
     # -- ricerca ----------------------------------------------------------
-    def cerca_e_rispondi(self, chat_id, query):
+    def cerca_e_rispondi(self, chat_id, query, utente_id=None):
         query = (query or "").strip()
         if not query:
             self._messaggio(chat_id, "Scrivi cosa cercare, es. /cerca gatto sul tetto")
@@ -729,10 +774,10 @@ class Bot:
         in_gruppo = {r["id"] for g in gruppi for _, _, r in g["episodi"]}
         singoli = [r for r in risultati if r["id"] not in in_gruppo][:10]
         if not gruppi and len(singoli) == 1:
-            self._manda_video(chat_id, singoli[0])
+            self._manda_video(chat_id, singoli[0], utente_id)
             return
         pulsanti = [[{
-            "text": f"📁 {g['nome']} ({len(g['episodi'])} episodi)"[:60],
+            "text": self._testo_cartella_serie(g, utente_id)[:60],
             "callback_data": f"serie:{g['id']}",
         }] for g in gruppi[:20]]
         for i, riga in enumerate(singoli, 1):
@@ -749,14 +794,40 @@ class Bot:
             testo += "\nLe serie sono raggruppate per stagione: tocca la cartella per gli episodi."
         self._messaggio(chat_id, testo, pulsanti)
 
-    def _mostra_serie(self, chat_id):
+    def _testo_cartella_serie(self, gruppo, utente_id=None) -> str:
+        testo = f"📁 {gruppo['nome']} ({len(gruppo['episodi'])} episodi"
+        if utente_id is not None:
+            visti = self.archivio.quanti_visti(utente_id, gruppo)
+            if visti:
+                testo += f", visti {visti}"
+        return testo + ")"
+
+    def _mostra_continua(self, chat_id, utente_id):
+        in_corso = self.archivio.serie_in_corso(utente_id)
+        if not in_corso:
+            self._messaggio(
+                chat_id,
+                "Nessuna serie in corso. Cerca una serie e apri un "
+                "episodio: da lì ricordo io dove sei arrivato.")
+            return
+        pulsanti = []
+        for gruppo in in_corso[:20]:
+            _, etichetta, riga = gruppo["prossimo"]
+            pulsanti.append([{
+                "text": (f"▶️ {gruppo['nome']} — {etichetta} "
+                         f"({gruppo['visti']}/{len(gruppo['episodi'])} visti)")[:60],
+                "callback_data": f"video:{riga['id']}",
+            }])
+        self._messaggio(chat_id, "Continua da dove eri rimasto:", pulsanti)
+
+    def _mostra_serie(self, chat_id, utente_id=None):
         gruppi = self.archivio.gruppi_serie()
         if not gruppi:
             self._messaggio(chat_id, "Nessuna serie con episodi in archivio finora.")
             return
         gruppi = sorted(gruppi, key=lambda g: -len(g["episodi"]))[:30]
         pulsanti = [[{
-            "text": f"📁 {g['nome']} ({len(g['episodi'])} episodi)"[:60],
+            "text": self._testo_cartella_serie(g, utente_id)[:60],
             "callback_data": f"serie:{g['id']}",
         }] for g in gruppi]
         self._messaggio(
@@ -1009,14 +1080,14 @@ class Bot:
                 # prossimo video importato.
                 if not testo.startswith("/"):
                     self._ricorda_precedente(messaggio, chat_id, mittente, testo)
-                self._comando_o_ricerca(chat_id, testo)
+                self._comando_o_ricerca(chat_id, testo, mittente)
             else:
                 # Foto/media con caption in privato: scheda per il prossimo
                 # video importato, senza rispondere nulla.
                 caption = (messaggio.get("caption") or "").strip()
                 self._ricorda_precedente(messaggio, chat_id, mittente, caption)
 
-    def _comando_o_ricerca(self, chat_id, testo):
+    def _comando_o_ricerca(self, chat_id, testo, utente_id=None):
         if testo.startswith("/"):
             comando, _, resto = testo[1:].partition(" ")
             comando = comando.split("@")[0].lower()
@@ -1027,17 +1098,20 @@ class Bot:
                     "• /cerca <parole> — cerca un video (o scrivi direttamente le parole)\n"
                     "• /cartelle — sfoglia per cartella (Serie tv, Film natalizi…)\n"
                     "• /serie — cartelle delle serie per stagione (cerca Chuck e trovi le stagioni)\n"
+                    "• /continua — riprendi le serie che stai guardando\n"
                     "• /cerca Film natalizi: grinch — cerca solo in una cartella\n"
                     "• /ultimi — ultimi video indicizzati\n"
                     "• /quanti — quanti video in archivio\n\n"
                     "Puoi anche inoltrarmi un video qui in privato per importarlo."
                 ))
             elif comando == "cerca":
-                self.cerca_e_rispondi(chat_id, resto)
+                self.cerca_e_rispondi(chat_id, resto, utente_id)
             elif comando == "cartelle":
                 self._mostra_cartelle(chat_id)
             elif comando == "serie":
-                self._mostra_serie(chat_id)
+                self._mostra_serie(chat_id, utente_id)
+            elif comando == "continua":
+                self._mostra_continua(chat_id, utente_id)
             elif comando == "ultimi":
                 righe = self.archivio.ultimi()
                 if righe:
@@ -1049,7 +1123,7 @@ class Bot:
             else:
                 self._messaggio(chat_id, "Comando non riconosciuto. Prova /aiuto.")
         else:
-            self.cerca_e_rispondi(chat_id, testo)
+            self.cerca_e_rispondi(chat_id, testo, utente_id)
 
     def _gestisci_callback(self, callback):
         dati = callback.get("data") or ""
@@ -1070,20 +1144,41 @@ class Bot:
             except ValueError:
                 riga = None
             if riga:
-                self._manda_video(chat_id, riga)
+                self._manda_video(chat_id, riga, mittente)
             else:
                 self._messaggio(chat_id, "Questo video non è più in archivio.")
+        elif dati.startswith("nonvisto:"):
+            try:
+                video_id = int(dati.split(":", 1)[1])
+            except ValueError:
+                video_id = None
+            if video_id is not None:
+                self.archivio.segna_visto(mittente, video_id, False)
+                self._messaggio(chat_id, "↩️ Segnato come non visto.")
         elif dati.startswith("serie:"):
             gruppo = self.archivio.gruppo_serie_da_id(dati.split(":", 1)[1])
             if not gruppo:
                 self._messaggio(chat_id, "Questa serie non è più in archivio.")
                 return
-            pulsanti = [[{
-                "text": etichetta[:60],
-                "callback_data": f"video:{riga['id']}",
-            }] for _, etichetta, riga in gruppo["episodi"][:50]]
-            testo = (f"📁 {gruppo['nome']} — {len(gruppo['episodi'])} episodi. "
-                     "Tocca un episodio per riceverlo.")
+            prossimo_id = next(
+                (r["id"] for _, _, r in gruppo["episodi"]
+                 if not self.archivio.ha_visto(mittente, r["id"])), None)
+            pulsanti = []
+            for _, etichetta, riga in gruppo["episodi"][:50]:
+                if self.archivio.ha_visto(mittente, riga["id"]):
+                    prefisso = "✅ "
+                elif riga["id"] == prossimo_id:
+                    prefisso = "▶️ "
+                else:
+                    prefisso = ""
+                pulsanti.append([{
+                    "text": f"{prefisso}{etichetta}"[:60],
+                    "callback_data": f"video:{riga['id']}",
+                }])
+            visti = self.archivio.quanti_visti(mittente, gruppo)
+            testo = (f"📁 {gruppo['nome']} — {len(gruppo['episodi'])} episodi"
+                     + (f", visti {visti}" if visti else "")
+                     + ". Tocca un episodio per riceverlo.")
             if len(gruppo["episodi"]) > 50:
                 testo += "\nMostro i primi 50: cerca il titolo dell'episodio per gli altri."
             self._messaggio(chat_id, testo, pulsanti)

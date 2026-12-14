@@ -227,3 +227,11 @@ Tocca la cartella per vedere gli episodi in ordine e ricevere quello
 che vuoi. Funziona con i formati `1x04`, `S01E04`, `1. Titolo episodio`
 e `Episodio 4`; la stagione si ricava dal formato o dalla scheda
 ("STAGIONE 2"). `/serie` elenca le serie più grandi in archivio.
+
+## Episodi visti e /continua
+
+Aprendo un episodio dal bot viene segnato come visto per quell'utente:
+nella cartella della stagione i visti hanno ✅, il prossimo da vedere
+▶️, e la cartella mostra il progresso ("visti 5"). Sotto il video un
+pulsante permette di segnarlo di nuovo come non visto. `/continua`
+elenca le serie iniziate col prossimo episodio da guardare.
