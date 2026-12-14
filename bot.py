@@ -20,6 +20,7 @@ COMANDI = [
     {"command": "start", "description": "Avvia il bot e mostra come usarlo"},
     {"command": "cerca", "description": "Cerca un video per descrizione"},
     {"command": "cartelle", "description": "Sfoglia i video per cartella (topic)"},
+    {"command": "serie", "description": "Cartelle delle serie, per stagione"},
     {"command": "ultimi", "description": "Mostra gli ultimi video indicizzati"},
     {"command": "quanti", "description": "Quanti video ci sono in archivio"},
     {"command": "aiuto", "description": "Mostra l'aiuto"},
@@ -29,6 +30,10 @@ SENZA_CARTELLA = "Senza cartella"
 # "#cartella Serie tv" prima dei video importati dice al bot in quale
 # cartella metterli, finché non arriva un altro marcatore.
 _PATTERN_CARTELLA = re.compile(r"^#cartella\s+(.+)$", re.IGNORECASE)
+# Marcatore nomi topic dal lettore: "#topic <gruppo_id> <thread_id> <nome>"
+# comunica al bot il nome vero di un topic, così le cartelle provvisorie
+# "Topic 167135" diventano "Film Horror" anche per i video già salvati.
+_PATTERN_TOPIC = re.compile(r"^#topic\s+(-?\d+)\s+(\d+)\s+(.+)$", re.IGNORECASE)
 # Nel gruppo il bot deve essere invisibile: il menu comandi esiste solo
 # nelle chat private. Gli altri scope vengono ripuliti all'avvio, così
 # sparisce anche un eventuale menu registrato in precedenza (scope di
@@ -96,6 +101,11 @@ def prima_frase(testo: str) -> str:
     pulito = pulito.strip()
     if not pulito:
         return ""
+    # Episodio numerato con titolo ("1. Chuck vs. i servizi segreti"):
+    # il punto dopo il numero NON chiude la frase, altrimenti resta "1.".
+    numerato = episodio_con_titolo(pulito)
+    if numerato:
+        return numerato
     # Prima riga non vuota, se l'a capo arriva prima della punteggiatura.
     righe = [r.strip() for r in pulito.splitlines() if r.strip()]
     candidato = righe[0] if righe else ""
@@ -104,6 +114,42 @@ def prima_frase(testo: str) -> str:
         candidato = candidato[: match.end()]
     candidato = re.sub(r"\s+", " ", candidato).strip(" -–—|")
     return candidato[:300].strip()
+
+
+def episodio_con_titolo(caption: str) -> str:
+    """Caption "1. Chuck vs. i servizi segreti" -> la stessa, pulita.
+
+    Riconosce solo la prima riga; il resto (trama ecc.) si scarta.
+    Altrimenti stringa vuota.
+    """
+    righe = [r.strip() for r in (caption or "").splitlines() if r.strip()]
+    if not righe:
+        return ""
+    match = re.match(r"^(\d{1,3})\.\s+(\S.*)$", righe[0])
+    if not match:
+        return ""
+    titolo = re.sub(r"\s+", " ", match.group(2)).strip(" -–—|")
+    if not titolo or not any(c.isalpha() for c in titolo):
+        return ""
+    return f"{int(match.group(1))}. {titolo}"[:200]
+
+
+def titolo_scheda(testo: str) -> str:
+    """Titolo da una scheda: prima frase + stagione se dichiarata.
+
+    Le schede serie spesso dicono "Chuck (2007)" in prima riga e
+    "STAGIONE 2" più sotto: la stagione va nel titolo, altrimenti
+    le stagioni si mescolano nella stessa cartella.
+    """
+    titolo = prima_frase(testo)
+    if not titolo:
+        return ""
+    if not re.search(r"stagione\s*\d", titolo, re.IGNORECASE):
+        match = re.search(r"\bstagione\s*(\d{1,2})\b", testo or "",
+                          re.IGNORECASE)
+        if match:
+            titolo = f"{titolo} Stagione {int(match.group(1))}"
+    return titolo[:300]
 
 
 # Caption che da sole non dicono il titolo, solo la puntata: negli anime
@@ -134,6 +180,63 @@ def etichetta_episodio(caption: str) -> str:
         if pattern.match(testo):
             return testo
     return ""
+
+
+# -- cartelle serie/stagione -------------------------------------------
+# Dai titoli salvati ("After Life 1x04", "Chuck (2007) Stagione 2
+# 1. Chuck vs. Mister Colt", "Walker Texas Ranger 6x04 ...") si ricava
+# serie + stagione + numero, per raggruppare gli episodi in cartelle.
+_PATTERN_SERIE = (
+    # Serie 1x04 [titolo episodio]
+    (re.compile(r"^(.+?)\s+(\d{1,2})x(\d{1,3})(?:\s+(.+))?$", re.I), True),
+    # Serie S01E04 [titolo]
+    (re.compile(r"^(.+?)\s+s(\d{1,2})e(\d{1,3})(?:\s+(.+))?$", re.I), True),
+    # Serie [Stagione N] 1. Titolo episodio
+    (re.compile(r"^(.+?)(?:\s+stagione\s+(\d{1,2}))?\s+(\d{1,3})\.\s+(.+)$", re.I), False),
+    # Serie Episodio 4 [titolo] (stagione ignota: 0)
+    (re.compile(r"^(.+?)\s+(?:episodio|ep\.?|puntata)\s+(\d{1,3})(?:\s+(.+))?$", re.I), None),
+)
+
+
+def analizza_episodio(frase: str):
+    """(serie, stagione, numero, etichetta) o None se non è un episodio."""
+    testo = re.sub(r"\s+", " ", (frase or "")).strip()
+    if not testo:
+        return None
+    for pattern, con_stagione in _PATTERN_SERIE:
+        match = pattern.match(testo)
+        if not match:
+            continue
+        serie = match.group(1).strip(" -–—|")
+        if not serie or not any(c.isalpha() for c in serie):
+            continue
+        if con_stagione is True:
+            stagione, numero, resto = (int(match.group(2)),
+                                       int(match.group(3)),
+                                       match.group(4) or "")
+            etichetta = f"{stagione}x{numero:02d}" + (f" {resto}" if resto else "")
+        elif con_stagione is False:
+            stagione = int(match.group(2)) if match.group(2) else 1
+            numero = int(match.group(3))
+            etichetta = f"{numero}. {match.group(4)}"
+        else:
+            stagione, numero, resto = 0, int(match.group(2)), match.group(3) or ""
+            etichetta = f"Episodio {numero}" + (f" {resto}" if resto else "")
+        return serie, stagione, numero, etichetta[:120]
+    return None
+
+
+def nome_cartella_serie(serie: str, stagione: int) -> str:
+    if stagione:
+        return f"{serie} — Stagione {stagione}"
+    return serie
+
+
+def id_serie(serie: str, stagione: int) -> str:
+    """Id breve e stabile per i pulsanti (callback max 64 byte)."""
+    import hashlib
+    chiave = f"{normalizza(serie)}|{stagione}"
+    return hashlib.sha1(chiave.encode()).hexdigest()[:12]
 
 
 class Archivio:
@@ -310,6 +413,40 @@ class Archivio:
         return sorted(righe, key=lambda r: (r["data"], r["id"]),
                       reverse=True)[:limite]
 
+    def gruppi_serie(self, righe=None, minimo=3) -> list[dict]:
+        """Cartelle serie/stagione: episodi raggruppati dai titoli.
+
+        Solo gruppi con almeno `minimo` episodi (una serie vera, non
+        un film col numero nel titolo). Episodi ordinati per numero.
+        """
+        gruppi: dict[tuple, dict] = {}
+        for riga in (self.video if righe is None else righe):
+            analisi = analizza_episodio(riga.get("prima_frase", ""))
+            if not analisi:
+                continue
+            serie, stagione, numero, etichetta = analisi
+            chiave = (normalizza(serie), stagione)
+            gruppo = gruppi.setdefault(chiave, {
+                "serie": serie, "stagione": stagione,
+                "nome": nome_cartella_serie(serie, stagione),
+                "id": id_serie(serie, stagione), "episodi": [],
+            })
+            gruppo["episodi"].append((numero, etichetta, riga))
+        risultato = []
+        for gruppo in gruppi.values():
+            if len(gruppo["episodi"]) < minimo:
+                continue
+            gruppo["episodi"].sort(key=lambda e: (e[0], e[2]["data"], e[2]["id"]))
+            risultato.append(gruppo)
+        risultato.sort(key=lambda g: (normalizza(g["serie"]), g["stagione"]))
+        return risultato
+
+    def gruppo_serie_da_id(self, serie_id: str):
+        for gruppo in self.gruppi_serie():
+            if gruppo["id"] == serie_id:
+                return gruppo
+        return None
+
     def salva_video(self, *, file_id, file_unique_id, descrizione, gruppo_id,
                     message_id, media_group_id, data,
                     frase_pronta=False, categoria=None,
@@ -326,7 +463,15 @@ class Archivio:
         categoria = self._categoria_pulita(categoria)
         for riga in self.video:
             if riga["file_unique_id"] == file_unique_id:
-                if frase and not riga.get("prima_frase"):
+                esistente = riga.get("prima_frase") or ""
+                # Aggiorna anche un titolo povero ("1.", "1x01" senza
+                # serie) quando il reinoltro porta quello completo.
+                povero = (not esistente
+                          or re.fullmatch(r"\d{1,3}\.?", esistente)
+                          or etichetta_episodio(esistente)
+                          or (len(frase) > len(esistente)
+                              and normalizza(esistente) in normalizza(frase)))
+                if frase and povero and frase != esistente:
                     riga["prima_frase"] = frase
                     self._segna()
                 attuale = self.categoria_video(riga)
@@ -396,7 +541,7 @@ class Archivio:
         # Si ricorda solo la prima frase: la trama non va tenuta.
         self.ultimi_testi[self._chiave_testo(chat_id, thread_id)] = {
             "chat_id": chat_id, "thread_id": thread_id,
-            "testo": prima_frase(testo),
+            "testo": titolo_scheda(testo),
             "mittente_id": mittente_id, "message_id": message_id, "data": data,
         }
         self._segna()
@@ -410,7 +555,7 @@ class Archivio:
 
     def ricorda_titolo_corrente(self, chat_id, thread_id, mittente_id,
                                 titolo, data) -> None:
-        titolo = prima_frase(titolo)
+        titolo = titolo_scheda(titolo)
         if not titolo:
             return
         self.titoli_correnti[self._chiave_titolo(chat_id, thread_id, mittente_id)] = {
@@ -537,13 +682,19 @@ class Bot:
                     f" — 📁 {self.archivio.categoria_video(riga)}")
         self._messaggio(chat_id, "\n".join(righe_testo), pulsanti)
 
+    @staticmethod
+    def _nome_cartella_mostrato(nome: str) -> str:
+        if nome == SENZA_CARTELLA:
+            return "Archivio storico (prima dei topic)"
+        return nome
+
     def _mostra_cartelle(self, chat_id):
         cartelle = self.archivio.cartelle()
         if not cartelle:
             self._messaggio(chat_id, "Archivio vuoto: nessuna cartella finora.")
             return
         pulsanti = [[{
-            "text": f"📁 {nome} ({quanti})"[:60],
+            "text": f"📁 {self._nome_cartella_mostrato(nome)} ({quanti})"[:60],
             "callback_data": f"cartella:{self.archivio.id_cartella(nome)}",
         }] for nome, quanti in cartelle]
         self._messaggio(chat_id, "Le tue cartelle: tocca una per vedere "
@@ -563,7 +714,7 @@ class Bot:
                 if normalizza(nome) == normalizza(prefisso) and resto.strip():
                     categoria, query = nome, resto.strip()
                     break
-        risultati = self.archivio.cerca(query, categoria=categoria)
+        risultati = self.archivio.cerca(query, limite=500, categoria=categoria)
         dove = f" nella cartella «{categoria}»" if categoria else ""
         if not risultati:
             self._messaggio(
@@ -571,14 +722,48 @@ class Bot:
                 f"Nessun video trovato per «{query}»{dove}. "
                 "Prova con altre parole della descrizione.",
             )
-        elif len(risultati) == 1:
-            self._manda_video(chat_id, risultati[0])
-        else:
-            self._lista(
-                chat_id, risultati,
-                f"Ho trovato {len(risultati)} video per «{query}»{dove}. "
-                "Quale vuoi?",
-                mostra_cartella=categoria is None)
+            return
+        # Episodi della stessa serie/stagione: una cartella sola,
+        # dentro ci sono tutti gli episodi in ordine.
+        gruppi = self.archivio.gruppi_serie(risultati)
+        in_gruppo = {r["id"] for g in gruppi for _, _, r in g["episodi"]}
+        singoli = [r for r in risultati if r["id"] not in in_gruppo][:10]
+        if not gruppi and len(singoli) == 1:
+            self._manda_video(chat_id, singoli[0])
+            return
+        pulsanti = [[{
+            "text": f"📁 {g['nome']} ({len(g['episodi'])} episodi)"[:60],
+            "callback_data": f"serie:{g['id']}",
+        }] for g in gruppi[:20]]
+        for i, riga in enumerate(singoli, 1):
+            cartella = self.archivio.categoria_video(riga)
+            suffisso = (f" — 📁 {cartella}"
+                        if categoria is None and cartella != SENZA_CARTELLA
+                        else "")
+            pulsanti.append([{
+                "text": f"{i}. {riga['prima_frase'] or 'Senza descrizione'}{suffisso}"[:60],
+                "callback_data": f"video:{riga['id']}",
+            }])
+        testo = f"Ho trovato {len(risultati)} video per «{query}»{dove}."
+        if gruppi:
+            testo += "\nLe serie sono raggruppate per stagione: tocca la cartella per gli episodi."
+        self._messaggio(chat_id, testo, pulsanti)
+
+    def _mostra_serie(self, chat_id):
+        gruppi = self.archivio.gruppi_serie()
+        if not gruppi:
+            self._messaggio(chat_id, "Nessuna serie con episodi in archivio finora.")
+            return
+        gruppi = sorted(gruppi, key=lambda g: -len(g["episodi"]))[:30]
+        pulsanti = [[{
+            "text": f"📁 {g['nome']} ({len(g['episodi'])} episodi)"[:60],
+            "callback_data": f"serie:{g['id']}",
+        }] for g in gruppi]
+        self._messaggio(
+            chat_id,
+            "Le serie più grandi in archivio. Per una serie precisa "
+            "cercala per nome, es. /cerca chuck",
+            pulsanti)
 
     # -- indicizzazione ---------------------------------------------------
     @staticmethod
@@ -653,7 +838,7 @@ class Bot:
         Senza caption -> scheda/messaggio precedente, poi album.
         """
         caption = (messaggio.get("caption") or "").strip()
-        episodio = etichetta_episodio(caption)
+        episodio = etichetta_episodio(caption) or episodio_con_titolo(caption)
         if episodio:
             # Vince la base più recente tra scheda precedente e titolo
             # corrente (una caption vera arrivata dopo la scheda aggiorna
@@ -800,6 +985,16 @@ class Bot:
                 )
                 return
             if testo:
+                marcatore_topic = _PATTERN_TOPIC.match(testo)
+                if marcatore_topic:
+                    self.archivio.registra_nome_topic(
+                        int(marcatore_topic.group(1)),
+                        int(marcatore_topic.group(2)),
+                        marcatore_topic.group(3))
+                    self._messaggio(
+                        chat_id,
+                        f"📁 Topic rinominato: {marcatore_topic.group(3).strip()}")
+                    return
                 marcatore = _PATTERN_CARTELLA.match(testo)
                 if marcatore:
                     # Marcatore del lettore cronologia: i prossimi video
@@ -831,6 +1026,7 @@ class Bot:
                     "Ciao! Indicizzo i video del gruppo e li ritrovo per descrizione.\n\n"
                     "• /cerca <parole> — cerca un video (o scrivi direttamente le parole)\n"
                     "• /cartelle — sfoglia per cartella (Serie tv, Film natalizi…)\n"
+                    "• /serie — cartelle delle serie per stagione (cerca Chuck e trovi le stagioni)\n"
                     "• /cerca Film natalizi: grinch — cerca solo in una cartella\n"
                     "• /ultimi — ultimi video indicizzati\n"
                     "• /quanti — quanti video in archivio\n\n"
@@ -840,6 +1036,8 @@ class Bot:
                 self.cerca_e_rispondi(chat_id, resto)
             elif comando == "cartelle":
                 self._mostra_cartelle(chat_id)
+            elif comando == "serie":
+                self._mostra_serie(chat_id)
             elif comando == "ultimi":
                 righe = self.archivio.ultimi()
                 if righe:
@@ -875,6 +1073,20 @@ class Bot:
                 self._manda_video(chat_id, riga)
             else:
                 self._messaggio(chat_id, "Questo video non è più in archivio.")
+        elif dati.startswith("serie:"):
+            gruppo = self.archivio.gruppo_serie_da_id(dati.split(":", 1)[1])
+            if not gruppo:
+                self._messaggio(chat_id, "Questa serie non è più in archivio.")
+                return
+            pulsanti = [[{
+                "text": etichetta[:60],
+                "callback_data": f"video:{riga['id']}",
+            }] for _, etichetta, riga in gruppo["episodi"][:50]]
+            testo = (f"📁 {gruppo['nome']} — {len(gruppo['episodi'])} episodi. "
+                     "Tocca un episodio per riceverlo.")
+            if len(gruppo["episodi"]) > 50:
+                testo += "\nMostro i primi 50: cerca il titolo dell'episodio per gli altri."
+            self._messaggio(chat_id, testo, pulsanti)
         elif dati.startswith("cartella:"):
             try:
                 nome = self.archivio.nome_cartella_da_id(
@@ -884,7 +1096,7 @@ class Bot:
             righe = self.archivio.per_cartella(nome) if nome else []
             if righe:
                 self._lista(chat_id, righe,
-                            f"📁 {nome} — ultimi titoli:")
+                            f"📁 {self._nome_cartella_mostrato(nome)} — ultimi titoli:")
             else:
                 self._messaggio(chat_id, "Questa cartella è vuota.")
 

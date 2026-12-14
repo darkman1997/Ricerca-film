@@ -218,3 +218,12 @@ prima frase
 (punteggiatura, a capo, link, emoji), album, deduplica, documenti video,
 ricerca, pulsanti callback, import privato, permessi, persistenza
 JSON dello stato e sessione limitata.
+
+## Cartelle serie e stagioni
+
+Cercando una serie (es. `chuck`) gli episodi vengono raggruppati in
+cartelle per stagione: `📁 Chuck (2007) — Stagione 1 (13 episodi)`.
+Tocca la cartella per vedere gli episodi in ordine e ricevere quello
+che vuoi. Funziona con i formati `1x04`, `S01E04`, `1. Titolo episodio`
+e `Episodio 4`; la stagione si ricava dal formato o dalla scheda
+("STAGIONE 2"). `/serie` elenca le serie più grandi in archivio.

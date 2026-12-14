@@ -647,7 +647,9 @@ class TestCartelle(Base):
                                            unique="g2", thread=30, data=T0 + 2))
         self.chiamate.clear()
         self.privato("/cerca grinch")
-        self.assertIn("📁 Film natalizi", self.ultimo_testo())
+        messaggio = [p for m, p in self.chiamate if m == "sendMessage"][0]
+        testi = [b[0]["text"] for b in messaggio["reply_markup"]["inline_keyboard"]]
+        self.assertTrue(any("📁 Film natalizi" in t for t in testi))
         self.chiamate.clear()
         self.privato("/cerca Film natalizi: grinch")
         video = [p for m, p in self.chiamate if m == "sendVideo"]
@@ -667,6 +669,85 @@ class TestCartelle(Base):
             ricaricato = Archivio(percorso)
             self.assertEqual(ricaricato.cartelle(), [("Serie tv", 1)])
             self.assertEqual(ricaricato.nome_topic(GRUPPO, 10), "Serie tv")
+
+class TestSerieStagioni(Base):
+    def privato(self, testo):
+        self.bot.gestisci_update(msg_testo(
+            testo, chat_id=UTENTE, tipo="private", data=T0 + 100))
+
+    def _scheda_chuck(self, stagione=None, data=T0):
+        caption = "Chuck (2007)\n\n#azione\n\nTRAMA:\n\nUn nerd."
+        if stagione:
+            caption = f"Chuck (2007)\n\n#azione\n\nSTAGIONE {stagione}"
+        self.bot.gestisci_update(msg_foto(caption=caption, data=data))
+
+    def test_episodi_numerati_con_titolo(self):
+        self._scheda_chuck()
+        for i in (1, 2, 3):
+            self.bot.gestisci_update(msg_video(
+                caption=f"{i}. Chuck vs. episodio {i}", unique=f"c{i}",
+                data=T0 + i))
+        titoli = [r["prima_frase"] for r in self.archivio.video]
+        self.assertEqual(titoli[0], "Chuck (2007) 1. Chuck vs. episodio 1")
+
+    def test_cartelle_stagioni_da_ricerca(self):
+        self._scheda_chuck()
+        for i in (1, 2, 3):
+            self.bot.gestisci_update(msg_video(
+                caption=f"{i}. Chuck vs. episodio {i}", unique=f"c{i}",
+                data=T0 + i))
+        self._scheda_chuck(stagione=2, data=T0 + 10)
+        for i in (1, 2, 3):
+            self.bot.gestisci_update(msg_video(
+                caption=f"{i}. Chuck vs. stagione due {i}", unique=f"d{i}",
+                data=T0 + 10 + i))
+        self.chiamate.clear()
+        self.privato("/cerca chuck")
+        messaggio = [p for m, p in self.chiamate if m == "sendMessage"][0]
+        pulsanti = messaggio["reply_markup"]["inline_keyboard"]
+        testi = [b[0]["text"] for b in pulsanti]
+        self.assertIn("📁 Chuck (2007) — Stagione 1 (3 episodi)", testi)
+        self.assertIn("📁 Chuck (2007) — Stagione 2 (3 episodi)", testi)
+        # Tocco la cartella stagione 1: escono gli episodi in ordine.
+        self.chiamate.clear()
+        self.bot.gestisci_update({"callback_query": {
+            "id": "cb-serie", "from": {"id": UTENTE},
+            "data": pulsanti[0][0]["callback_data"],
+            "message": {"chat": {"id": UTENTE, "type": "private"}},
+        }})
+        messaggio = [p for m, p in self.chiamate if m == "sendMessage"][0]
+        testi = [b[0]["text"] for b in messaggio["reply_markup"]["inline_keyboard"]]
+        self.assertEqual(testi, ["1. Chuck vs. episodio 1",
+                                 "2. Chuck vs. episodio 2",
+                                 "3. Chuck vs. episodio 3"])
+
+    def test_serie_1x04_raggruppata(self):
+        for i in (1, 2, 3, 4):
+            self.bot.gestisci_update(msg_video(
+                caption=f"After Life 1x0{i}", unique=f"a{i}", data=T0 + i))
+        gruppi = self.archivio.gruppi_serie()
+        self.assertEqual(len(gruppi), 1)
+        self.assertEqual(gruppi[0]["nome"], "After Life — Stagione 1")
+        self.assertEqual(len(gruppi[0]["episodi"]), 4)
+
+    def test_reinoltro_aggiorna_titolo_povero(self):
+        self.bot.gestisci_update(msg_video(caption="1.", unique="x1", data=T0))
+        self.assertEqual(self.archivio.video[0]["prima_frase"], "1")
+        self._scheda_chuck(data=T0 + 5)
+        self.bot.gestisci_update(msg_video(
+            caption="1. Chuck vs. i servizi segreti", unique="x1",
+            data=T0 + 6))
+        self.assertEqual(len(self.archivio.video), 1)
+        self.assertEqual(self.archivio.video[0]["prima_frase"],
+                         "Chuck (2007) 1. Chuck vs. i servizi segreti")
+
+    def test_marcatore_topic_rinomina_cartella(self):
+        self.bot.gestisci_update(msg_video(caption="Film horror uno.",
+                                           unique="h1", thread=167135,
+                                           data=T0))
+        self.assertEqual(self.archivio.cartelle(), [("Topic 167135", 1)])
+        self.privato(f"#topic {GRUPPO} 167135 Film Horror")
+        self.assertEqual(self.archivio.cartelle(), [("Film Horror", 1)])
 
 
 if __name__ == "__main__":
