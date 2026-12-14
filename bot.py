@@ -687,7 +687,10 @@ class Archivio:
             if not frase_norm:
                 continue
             parole_frase = set(frase_norm.split())
-            if not all(p in parole_frase or p in frase_norm for p in parole):
+            # Ogni parola cercata deve stare all'inizio di una parola del
+            # titolo: "gto" non deve trovare "Remington".
+            if not all(any(pf.startswith(p) for pf in parole_frase)
+                       for p in parole):
                 continue
             punteggio = 0
             if query_norm in frase_norm:
