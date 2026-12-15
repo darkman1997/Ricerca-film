@@ -146,13 +146,42 @@ def episodio_con_titolo(caption: str) -> str:
 
 
 def estrai_trama(testo: str) -> str:
-    """Trama breve da una scheda: dopo TRAMA:, max 400 caratteri."""
+    """Trama breve da una scheda, max 400 caratteri.
+
+    Formati visti: "TRAMA: ..." oppure paragrafo descrittivo dopo
+    titolo/hashtag/anno/genere, senza etichetta.
+    """
     testo = testo or ""
     match = re.search(r"(?i)\btrama\s*:\s*(.+)", testo, re.S)
-    if not match:
-        return ""
-    trama = re.sub(r"\s+", " ", match.group(1)).strip()
-    return trama[:400].strip()
+    if match:
+        trama = re.sub(r"\s+", " ", match.group(1)).strip()
+        return trama[:400].strip()
+    righe = [r.strip() for r in testo.splitlines() if r.strip()]
+    utili = []
+    for riga in righe[1:]:  # la prima è il titolo
+        if riga.startswith("#"):
+            continue
+        if re.match(r"(?i)(anno|genere|stagione|durata|regia|cast)\s*:", riga):
+            continue
+        if re.fullmatch(r"(?i)stagione\s*\d+", riga):
+            continue
+        utili.append(re.sub(r"#[\wÀ-ÿ]+", "", riga).strip())
+    trama = re.sub(r"\s+", " ", " ".join(u for u in utili if u)).strip()
+    # Solo se è un vero paragrafo, non due parole di contorno.
+    return trama[:400].strip() if len(trama) >= 60 else ""
+
+
+def estrai_info_scheda(testo: str) -> str:
+    """Anno e genere dalla scheda, es. "2015 · #horror #giallo"."""
+    testo = testo or ""
+    pezzi = []
+    anno = re.search(r"(?i)\banno\s*:\s*(\d{4})", testo)
+    if anno:
+        pezzi.append(anno.group(1))
+    genere = re.search(r"(?i)\bgenere\s*:\s*(.+)", testo)
+    if genere:
+        pezzi.append(re.sub(r"\s+", " ", genere.group(1)).strip())
+    return " · ".join(pezzi)[:120]
 
 
 def titolo_scheda(testo: str) -> str:
@@ -582,7 +611,7 @@ class Archivio:
     def salva_video(self, *, file_id, file_unique_id, descrizione, gruppo_id,
                     message_id, media_group_id, data,
                     frase_pronta=False, categoria=None,
-                    thread_id=None, locandina=None, trama=None) -> tuple[int, bool]:
+                    thread_id=None, locandina=None, trama=None, info=None) -> tuple[int, bool]:
         """Ritorna (id, nuovo). Deduplica per file_unique_id.
 
         Se il video era già presente senza prima frase e ora ne ha una,
@@ -612,6 +641,9 @@ class Archivio:
                 if trama and not riga.get("trama"):
                     riga["trama"] = trama
                     self._segna()
+                if info and not riga.get("info"):
+                    riga["info"] = info
+                    self._segna()
                 attuale = self.categoria_video(riga)
                 if categoria != SENZA_CARTELLA and (
                         attuale == SENZA_CARTELLA
@@ -634,13 +666,14 @@ class Archivio:
             "data": data,
             "locandina": locandina,
             "trama": trama or "",
+            "info": info or "",
         }
         self._prossimo_id += 1
         self.video.append(riga)
         self._segna()
         return riga["id"], True
 
-    def aggancia_scheda(self, titolo, locandina=None, trama=None) -> int:
+    def aggancia_scheda(self, titolo, locandina=None, trama=None, info=None) -> int:
         """Attacca locandina/trama ai video il cui titolo inizia così.
 
         Serve al recupero copertine: si reinoltrano solo le schede foto
@@ -659,6 +692,9 @@ class Archivio:
                     self._segna()
                 if trama and not riga.get("trama"):
                     riga["trama"] = trama
+                    self._segna()
+                if info and not riga.get("info"):
+                    riga["info"] = info
                     self._segna()
         return agganciati
 
@@ -705,6 +741,7 @@ class Archivio:
             "chat_id": chat_id, "thread_id": thread_id,
             "testo": titolo_scheda(testo),
             "locandina": locandina, "trama": estrai_trama(testo),
+            "info": estrai_info_scheda(testo),
             "mittente_id": mittente_id, "message_id": message_id, "data": data,
         }
         self._segna()
@@ -867,6 +904,8 @@ class Bot:
         testo = f"🎬 {titolo}"
         if categoria != SENZA_CARTELLA:
             testo += f"\n📁 {categoria}"
+        if riga.get("info"):
+            testo += f"\nℹ️ {riga['info']}"
         if riga.get("trama"):
             testo += f"\n\n{riga['trama']}"
         pulsanti = [[{"text": "▶️ Guarda",
@@ -1160,6 +1199,7 @@ class Bot:
             thread_id=messaggio.get("message_thread_id"),
             locandina=scheda.get("locandina"),
             trama=scheda.get("trama"),
+            info=scheda.get("info"),
         )
         # Se la caption è arrivata su un elemento dell'album, completa gli altri.
         if messaggio.get("caption"):
@@ -1186,7 +1226,8 @@ class Bot:
             if locandina:
                 # Recupero copertine / scheda di un film già in archivio.
                 self.archivio.aggancia_scheda(
-                    testo, locandina, estrai_trama(testo))
+                    testo, locandina, estrai_trama(testo),
+                    estrai_info_scheda(testo))
             # Nuova scheda/descrizione: diventa il titolo corrente della
             # serie (sostituisce quello precedente) per gli episodi.
             if not etichetta_episodio(testo):
