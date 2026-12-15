@@ -271,9 +271,27 @@ def etichetta_episodio(caption: str) -> str:
         return (f"{int(match_ep.group(1))}x{int(match_ep.group(2)):02d} "
                 f"{match_ep.group(3)}")[:200]
     match_ep = re.match(
-        r"^(?:ep\.?|episodio|puntata)\s*(\d{1,3})\s+(\S.*)$", testo, re.I)
+        r"^(?:ep\.?|episodio|puntata)\s*(\d{1,3})[\s:\-–—]+(\S.*)$", testo, re.I)
     if match_ep and not re.match(r"(?i)s\d+\b", match_ep.group(2)):
         return f"Episodio {int(match_ep.group(1))} {match_ep.group(2)}"[:200]
+    # "Stagione 2 1x05" / "Stagione 1 - Episodio 5": solo etichetta.
+    match_st = re.match(
+        r"(?i)^stagione\s*(\d{1,2})[\s\-–—:]+(?:ep\.?|episodio|puntata)?\s*"
+        r"(\d{1,3})(?:\s+(\S.*))?$", testo)
+    if match_st and not re.match(r"(?i)\d+x\d+", testo.split()[-1]):
+        etichetta = (f"Stagione {int(match_st.group(1))} "
+                     f"Episodio {int(match_st.group(2))}")
+        if match_st.group(3):
+            etichetta += f" {match_st.group(3)}"
+        return etichetta[:200]
+    match_st = re.match(
+        r"(?i)^stagione\s*(\d{1,2})[\s\-–—:]+\d{1,2}x(\d{1,3})(\s+\S.*)?$",
+        testo)
+    if match_st:
+        etichetta = f"{int(match_st.group(1))}x{int(match_st.group(2)):02d}"
+        if match_st.group(3):
+            etichetta += match_st.group(3)
+        return etichetta[:200]
     for pattern in _PATTERN_EPISODIO:
         if pattern.match(testo):
             # Caption su due righe "EPISODIO 1\nTitolo episodio":
