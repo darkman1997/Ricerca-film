@@ -254,6 +254,15 @@ def etichetta_episodio(caption: str) -> str:
     if not righe:
         return ""
     testo = re.sub(r"\s+", " ", righe[0]).strip(" -–—|")
+    # "5 x 13 il diamante del giorno" / "5×13 titolo": etichetta con
+    # spazi intorno alla x, la serie la dà la scheda precedente.
+    match_x = re.match(r"^(\d{1,2})\s*[x×]\s*(\d{1,3})(?:\s+(\S.*))?$",
+                       testo, re.I)
+    if match_x:
+        etichetta = f"{int(match_x.group(1))}x{int(match_x.group(2)):02d}"
+        if match_x.group(3):
+            etichetta += f" {match_x.group(3)}"
+        return etichetta[:200]
     # "Ep. 1 sincronismo" / "Ep.3 finalmente": etichetta + titolo.
     match_ep = re.match(
         r"^(?:ep\.?|episodio|puntata)\s*(\d{1,3})x(\d{1,3})\s+(\S.*)$",
@@ -289,8 +298,8 @@ _PATTERN_SERIE = (
     (re.compile(r"^s(\d{1,2})e(\d{1,3})\s*[-–—]\s*(.+?)(?:\s*[-–—]\s*(.+))?$", re.I), "davanti"),
     # Serie stagione 1 Ep.1 [titolo] / Serie stagione 1 episodio 1
     (re.compile(r"^(.+?)\s+stagione\s+(\d{1,2})\s+(?:ep\.?|episodio|puntata)\s*(\d{1,3})(?:\s+(.+))?$", re.I), True),
-    # Serie 1x04 [titolo episodio]
-    (re.compile(r"^(.+?)\s+(\d{1,2})x(\d{1,3})(?:\s+(.+))?$", re.I), True),
+    # Serie 1x04 [titolo episodio] (anche "Serie 5 x 13 titolo")
+    (re.compile(r"^(.+?)\s+(\d{1,2})\s*[x×]\s*(\d{1,3})(?:\s+(.+))?$", re.I), True),
     # Serie S01E04 [titolo]
     (re.compile(r"^(.+?)\s+s(\d{1,2})e(\d{1,3})(?:\s+(.+))?$", re.I), True),
     # Serie [Stagione N] 1. Titolo episodio
@@ -466,9 +475,19 @@ class Archivio:
         categoria = self._categoria_pulita(riga.get("categoria"))
         if categoria.startswith("Topic "):
             # Nome provvisorio: se nel frattempo il nome vero è arrivato
-            # (messaggio di servizio forum), mostra quello.
+            # (messaggio di servizio forum), mostra quello. Il thread
+            # può stare nella categoria stessa ("Topic 167135") anche
+            # quando gruppo_id/thread_id del record sono quelli
+            # dell'import privato.
             vero = self.nomi_topic.get(
                 f"{riga.get('gruppo_id')}:{riga.get('thread_id')}")
+            if not vero:
+                match = re.fullmatch(r"Topic (\d+)", categoria)
+                if match:
+                    for chiave, nome in self.nomi_topic.items():
+                        if chiave.endswith(f":{match.group(1)}"):
+                            vero = nome
+                            break
             if vero:
                 return vero
         return categoria
@@ -484,8 +503,9 @@ class Archivio:
         # Aggiorna i video già indicizzati in quel topic col nome
         # provvisorio "Topic <id>".
         for riga in self.video:
-            if (riga.get("gruppo_id") == chat_id
-                    and riga.get("thread_id") == thread_id
+            if (((riga.get("gruppo_id") == chat_id
+                    and riga.get("thread_id") == thread_id)
+                    or riga.get("categoria") == f"Topic {thread_id}")
                     and riga.get("categoria") != nome):
                 riga["categoria"] = nome
                 self._segna()

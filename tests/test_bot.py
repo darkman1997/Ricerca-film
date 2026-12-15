@@ -213,6 +213,20 @@ class TestIndicizzazione(Base):
         self.assertFalse(riga.get("locandina"))
         self.assertFalse(riga.get("trama"))
 
+    def test_episodio_x_con_spazi_ereditano_serie(self):
+        # "5 x 13 titolo": la serie viene dalla scheda precedente.
+        self.bot.gestisci_update(msg_foto(
+            caption="Merlin (2008)\n\nTRAMA:\n\nIl giovane mago Merlino "
+                    "arriva a Camelot e scopre il suo destino accanto "
+                    "al principe Artù.",
+            data=T0))
+        self.bot.gestisci_update(msg_video(
+            caption="5 x 13 il diamante del giorno ( parte 2) FINE",
+            unique="merlin513", data=T0 + 5))
+        riga = self.archivio.ultimi()[0]
+        self.assertTrue(riga["prima_frase"].startswith("Merlin"))
+        self.assertIn("5x13", riga["prima_frase"])
+
     def test_scheda_stesso_film_attacca_copertina(self):
         self.bot.gestisci_update(msg_foto(data=T0))
         self.bot.gestisci_update(msg_video(
@@ -547,8 +561,14 @@ class TestEpisodiAnime(Base):
         for caption in ("1x01", "S01E02", "Ep. 3", "Episodio 3",
                         "puntata 3", "03"):
             self.assertEqual(etichetta_episodio(caption), caption)
-        for caption in ("Blue Cave (2024)", "1x01 il risveglio", ""):
+        for caption in ("Blue Cave (2024)", ""):
             self.assertEqual(etichetta_episodio(caption), "")
+        # "1x01 titolo" e "5 x 13 titolo": etichetta + titolo episodio,
+        # la serie la dà la scheda precedente.
+        self.assertEqual(etichetta_episodio("1x01 il risveglio"),
+                         "1x01 il risveglio")
+        self.assertEqual(etichetta_episodio("5 x 13 il diamante"),
+                         "5x13 il diamante")
         # Caption vera lunga vince e aggiorna il titolo corrente.
         self.bot.gestisci_update(msg_foto(caption=CAPTION_ICEBLADE, data=T0, thread=7))
         self.bot.gestisci_update(msg_video(
