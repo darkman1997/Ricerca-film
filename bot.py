@@ -202,6 +202,35 @@ def titolo_scheda(testo: str) -> str:
     return titolo[:300]
 
 
+def _senza_anno(testo: str) -> str:
+    return re.sub(r"\b(19|20)\d{2}\b", " ", normalizza(testo)).strip()
+
+
+def scheda_compatibile(frase: str, titolo_scheda_: str) -> bool:
+    """La scheda precedente appartiene a questo video?
+
+    Senza questo controllo la locandina/trama dell'ultimo film
+    inoltrato finiva attaccata al video successivo con caption
+    propria (es. scheda "Caruso, zero in condotta" sul film
+    "Hero (2002)").
+    """
+    a = _senza_anno(frase)
+    b = _senza_anno(titolo_scheda_)
+    if not a or not b:
+        return False
+    # "stagione N" nella scheda non deve bloccare gli episodi.
+    b = re.sub(r"\bstagione \d{1,2}\b", " ", b).strip()
+    if a == b or a.startswith(b + " ") or b.startswith(a + " "):
+        return True
+    episodio = analizza_episodio(frase)
+    if episodio:
+        serie = _senza_anno(episodio[0])
+        if serie and (serie == b or serie.startswith(b + " ")
+                      or b.startswith(serie + " ")):
+            return True
+    return False
+
+
 # Caption che da sole non dicono il titolo, solo la puntata: negli anime
 # la scheda foto dà il titolo della serie e i video hanno caption "1x01",
 # "1x02", ... In quel caso si salva "<titolo scheda> 1x01".
@@ -635,13 +664,15 @@ class Archivio:
                 if frase and povero and frase != esistente:
                     riga["prima_frase"] = frase
                     self._segna()
-                if locandina and not riga.get("locandina"):
+                # Sovrascrive: una scheda giusta reinoltrata deve poter
+                # correggere copertina/trama attaccate per errore.
+                if locandina and riga.get("locandina") != locandina:
                     riga["locandina"] = locandina
                     self._segna()
-                if trama and not riga.get("trama"):
+                if trama and riga.get("trama") != trama:
                     riga["trama"] = trama
                     self._segna()
-                if info and not riga.get("info"):
+                if info and riga.get("info") != info:
                     riga["info"] = info
                     self._segna()
                 attuale = self.categoria_video(riga)
@@ -686,14 +717,14 @@ class Archivio:
         for riga in self.video:
             frase = normalizza(riga.get("prima_frase", ""))
             if frase == chiave or frase.startswith(chiave + " "):
-                if locandina and not riga.get("locandina"):
+                if locandina and riga.get("locandina") != locandina:
                     riga["locandina"] = locandina
                     agganciati += 1
                     self._segna()
-                if trama and not riga.get("trama"):
+                if trama and riga.get("trama") != trama:
                     riga["trama"] = trama
                     self._segna()
-                if info and not riga.get("info"):
+                if info and riga.get("info") != info:
                     riga["info"] = info
                     self._segna()
         return agganciati
@@ -1185,6 +1216,12 @@ class Bot:
         data_video = messaggio.get("date") or int(time.time())
         if not (scheda.get("data") is not None
                 and 0 <= data_video - scheda["data"] <= self.finestra_secondi):
+            scheda = {}
+        # Locandina/trama solo se la scheda è di QUESTO film: un video
+        # con caption propria arrivato dopo la scheda di un altro film
+        # non deve ereditarne copertina e trama.
+        if scheda and frase and not scheda_compatibile(
+                frase, scheda.get("testo", "")):
             scheda = {}
         self.archivio.salva_video(
             file_id=file_video[0],

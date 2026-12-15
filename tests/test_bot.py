@@ -197,6 +197,29 @@ class TestIndicizzazione(Base):
         self.bot.gestisci_update(msg_video(caption="Titolo vero.", data=T0 + 5))
         self.assertEqual(self.archivio.ultimi()[0]["prima_frase"], "Titolo vero.")
 
+    def test_scheda_altro_film_non_attacca_copertina(self):
+        # Caso reale: scheda Caruso inoltrata, poi video Hero con
+        # caption propria: niente copertina/trama di Caruso su Hero.
+        self.bot.gestisci_update(msg_foto(
+            caption="Caruso, zero in condotta (2001)\n\nTRAMA:\n\n"
+                    "Lorenzo Caruso è uno psicologo che vive in provincia "
+                    "con la figlia Giulia, con la quale non riesce ad avere "
+                    "alcun dialogo.",
+            data=T0))
+        self.bot.gestisci_update(msg_video(
+            caption="Hero (2002)", unique="hero", data=T0 + 5))
+        riga = self.archivio.ultimi()[0]
+        self.assertEqual(riga["prima_frase"], "Hero (2002)")
+        self.assertFalse(riga.get("locandina"))
+        self.assertFalse(riga.get("trama"))
+
+    def test_scheda_stesso_film_attacca_copertina(self):
+        self.bot.gestisci_update(msg_foto(data=T0))
+        self.bot.gestisci_update(msg_video(
+            caption="Blue Cave (2024)", unique="bc", data=T0 + 5))
+        riga = self.archivio.ultimi()[0]
+        self.assertEqual(riga.get("locandina"), "foto1")
+
     def test_topic_diversi_non_si_incrocciano(self):
         self.bot.gestisci_update(msg_foto(data=T0, thread=10))
         # Video in un altro topic: la scheda del topic 10 non vale.
