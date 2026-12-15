@@ -996,6 +996,30 @@ class Bot:
                     f" — 📁 {self.archivio.categoria_video(riga)}")
         self._messaggio(chat_id, "\n".join(righe_testo), pulsanti)
 
+    def _lista_raggruppata(self, chat_id, righe, titolo, limite=10):
+        """Ultimi titoli: gli episodi di una serie in un'unica cartella."""
+        gruppi = self.archivio.gruppi_serie()
+        per_video = {r["id"]: g for g in gruppi for _, _, r in g["episodi"]}
+        pulsanti, visti_gruppi = [], set()
+        for riga in righe:
+            if len(pulsanti) >= limite:
+                break
+            gruppo = per_video.get(riga["id"])
+            if gruppo:
+                if gruppo["id"] in visti_gruppi:
+                    continue
+                visti_gruppi.add(gruppo["id"])
+                pulsanti.append([{
+                    "text": f"📁 {gruppo['nome']} ({len(gruppo['episodi'])} episodi)"[:60],
+                    "callback_data": f"serie:{gruppo['id']}",
+                }])
+            else:
+                pulsanti.append([{
+                    "text": f"{riga['prima_frase'] or 'Senza descrizione'}"[:60],
+                    "callback_data": f"video:{riga['id']}",
+                }])
+        self._messaggio(chat_id, titolo, pulsanti)
+
     @staticmethod
     def _nome_cartella_mostrato(nome: str) -> str:
         if nome == SENZA_CARTELLA:
@@ -1409,9 +1433,9 @@ class Bot:
             elif comando == "continua":
                 self._mostra_continua(chat_id, utente_id)
             elif comando == "ultimi":
-                righe = self.archivio.ultimi()
+                righe = self.archivio.ultimi(200)
                 if righe:
-                    self._lista(chat_id, righe, "Ultimi video indicizzati:")
+                    self._lista_raggruppata(chat_id, righe, "Ultimi video indicizzati:")
                 else:
                     self._messaggio(chat_id, "Archivio vuoto: nessun video indicizzato finora.")
             elif comando == "quanti":
@@ -1445,9 +1469,9 @@ class Bot:
             elif scelta == "continua":
                 self._mostra_continua(chat_id, mittente)
             elif scelta == "ultimi":
-                righe = self.archivio.ultimi()
+                righe = self.archivio.ultimi(200)
                 if righe:
-                    self._lista(chat_id, righe, "🆕 Ultimi video indicizzati:")
+                    self._lista_raggruppata(chat_id, righe, "🆕 Ultimi video indicizzati:")
                 else:
                     self._messaggio(chat_id, "Archivio vuoto.")
             elif scelta == "casuale":
@@ -1515,9 +1539,9 @@ class Bot:
                     int(dati.split(":", 1)[1]))
             except ValueError:
                 nome = ""
-            righe = self.archivio.per_cartella(nome) if nome else []
+            righe = self.archivio.per_cartella(nome, limite=200) if nome else []
             if righe:
-                self._lista(chat_id, righe,
+                self._lista_raggruppata(chat_id, righe,
                             f"📁 {self._nome_cartella_mostrato(nome)} — ultimi titoli:")
             else:
                 self._messaggio(chat_id, "Questa cartella è vuota.")

@@ -845,6 +845,20 @@ class TestSerieStagioni(Base):
         self.assertEqual(nomi.get("GTO - Great Teacher Onizuka"), 44)
         self.assertEqual(nomi.get("LA SIGNORA IN ROSA"), 7)
 
+    def test_ultimi_titoli_raggruppano_serie(self):
+        for i in range(1, 25):
+            self.bot.gestisci_update(msg_video(
+                caption=f"Chrono Crusade {i}", unique=f"cc{i}",
+                data=T0 + i))
+        self.bot.gestisci_update(msg_video(
+            caption="Un film singolo", unique="film1", data=T0 + 100))
+        self.chiamate.clear()
+        self.privato("/ultimi")
+        messaggio = [p for m, p in self.chiamate if m == "sendMessage"][0]
+        testi = [r[0]["text"] for r in messaggio["reply_markup"]["inline_keyboard"]]
+        self.assertEqual(len(testi), 2)
+        self.assertIn("Chrono Crusade (24 episodi)", testi[1])
+
 
 if __name__ == "__main__":
     unittest.main()
