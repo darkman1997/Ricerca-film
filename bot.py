@@ -292,6 +292,17 @@ def etichetta_episodio(caption: str) -> str:
         if match_st.group(3):
             etichetta += match_st.group(3)
         return etichetta[:200]
+    # Pacchetti di episodi in un solo video: "Episodi 6, 7, 8 e 9",
+    # "Episodi da 1 a 16", "Episodio 3,4,5 e 6", "7,8,9 e 10".
+    if re.match(r"(?i)^episodi\s+(?:da\s+|dal\s+)?\d[\d,\s]*"
+                r"(?:e\s*\d+|a\s*\d+|al\s*\d+)?\s*(?:\(fine\))?$", testo):
+        return testo
+    if re.match(r"(?i)^episodio\s+\d[\d,\s]*,\s*\d[\d,\s]*"
+                r"(?:e\s*\d+)?\s*(?:\(fine\))?$", testo):
+        return testo
+    if re.match(r"^\d{1,3}(?:\s*,\s*\d{1,3})+(?:\s+e\s+\d{1,3})?"
+                r"\s*(?:\(fine\))?$", testo, re.I):
+        return testo
     for pattern in _PATTERN_EPISODIO:
         if pattern.match(testo):
             # Caption su due righe "EPISODIO 1\nTitolo episodio":
@@ -324,6 +335,8 @@ _PATTERN_SERIE = (
     (re.compile(r"^(.+?)(?:\s+stagione\s+(\d{1,2}))?\s+(\d{1,3})\.\s+(.+)$", re.I), False),
     # Serie Episodio 1 S2 [(Episodio 25)]
     (re.compile(r"^(.+?)\s+(?:episodio|ep\.?)\s*(\d{1,3})\s+s(\d{1,2})\b.*$", re.I), "episodio_s"),
+    # Serie Episodi 6, 7, 8 e 9 / Episodi da 1 a 16 (pacchetto)
+    (re.compile(r"^(.+?)\s+episodi\s+((?:da\s+|dal\s+)?\d.*)$", re.I), "bundle"),
     # Serie Episodio 4 [titolo] (stagione ignota: 0)
     (re.compile(r"^(.+?)\s+(?:episodio|ep\.?|puntata|lesson|lezione)\s*(\d{1,3})(?:\s+(.+))?$", re.I), None),
     # Serie 42 (numero finale: telenovele/anime lunghi; il gruppo
@@ -364,6 +377,10 @@ def analizza_episodio(frase: str):
         elif con_stagione == "episodio_s":
             stagione, numero = int(match.group(3)), int(match.group(2))
             etichetta = f"{stagione}x{numero:02d}"
+        elif con_stagione == "bundle":
+            stagione = 0
+            numero = int(re.search(r"\d+", match.group(2)).group())
+            etichetta = f"Episodi {match.group(2).strip()}"
         elif con_stagione == "finale":
             stagione, numero = 0, int(match.group(2))
             etichetta = f"Episodio {numero}"
@@ -1282,7 +1299,12 @@ class Bot:
             return episodio
         if caption:
             frase = prima_frase(caption)
-            self._aggiorna_titolo_corrente(messaggio, chat_id, frase)
+            # "Re dei Mech 5" poi "Episodi 6, 7...": il titolo corrente
+            # è la serie senza il numero, così il pacchetto eredita bene.
+            analisi = analizza_episodio(frase)
+            corrente = (analisi[0] if analisi and not analisi[1]
+                        else frase)
+            self._aggiorna_titolo_corrente(messaggio, chat_id, corrente)
             return frase
         precedente = self._precedente_valido(messaggio, chat_id)
         if precedente:

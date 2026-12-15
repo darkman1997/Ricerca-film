@@ -579,6 +579,30 @@ class TestEpisodiAnime(Base):
         self.assertEqual(self.frasi(), ["Altra Serie (2025) SUB ITA",
                                         "Altra Serie (2025) SUB ITA 2x01"])
 
+    def test_pacchetti_episodi(self):
+        for caption in ("Episodi 6, 7, 8 e 9", "Episodi da 1 a 16",
+                        "Episodi dal 28 a 43", "Episodio 3,4,5 e 6",
+                        "7,8,9 e 10", "Episodi 49,50,51 e 52 (FINE)"):
+            self.assertEqual(etichetta_episodio(caption), caption)
+        # Serie con episodi singoli titolati, poi pacchetti senza nome:
+        # ereditano la serie (senza il numero dell'ultimo episodio).
+        for i in range(1, 6):
+            self.bot.gestisci_update(msg_video(
+                caption=f"Re dei Mech {i}", unique=f"mech{i}",
+                data=T0 + i, thread=7))
+        self.bot.gestisci_update(msg_video(
+            caption="Episodi 6, 7, 8 e 9", unique="mech6",
+            data=T0 + 10, thread=7))
+        self.bot.gestisci_update(msg_video(
+            caption="Episodi 49,50,51 e 52 (FINE)", unique="mech49",
+            data=T0 + 11, thread=7))
+        self.assertEqual(self.frasi()[-2:],
+                         ["Re dei Mech Episodi 6, 7, 8 e 9",
+                          "Re dei Mech Episodi 49,50,51 e 52 (FINE)"])
+        nomi = {g["nome"]: len(g["episodi"])
+                for g in self.archivio.gruppi_serie()}
+        self.assertEqual(nomi.get("Re dei Mech"), 7)
+
     def test_titolo_corrente_persistito(self):
         with tempfile.TemporaryDirectory() as cartella:
             percorso = Path(cartella) / "stato.json"
