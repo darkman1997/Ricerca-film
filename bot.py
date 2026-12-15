@@ -356,6 +356,38 @@ def analizza_episodio(frase: str):
     return None
 
 
+_ALIAS_SERIE = {
+    "ken il guerriero hokuto no ken": "Ken Il Guerriero",
+    "ken ilguerriero hokuto no ken": "Ken Il Guerriero",
+}
+
+
+def nome_serie_canonico(serie: str, stagione: int):
+    """Nome serie ripulito per raggruppare varianti della stessa serie.
+
+    Ritorna (nome, stagione) o None se il "nome" è generico
+    ("Stagione 1", "EPISODIO", "Puntata": manca il titolo vero).
+    """
+    nome = serie.strip(" \t-–—|")
+    nome = re.sub(r"^[^\wÀ-ÿ]+", "", nome).strip()
+    nome = re.sub(r"(?i)^titolo:\s*", "", nome).strip()
+    nome = re.sub(r"[^\wÀ-ÿ\)]+$", "", nome).strip()
+    if re.fullmatch(r"(?i)(stagione|serie|episodio|puntata|season)\s*\d*", nome):
+        return None
+    # "PJ Masks (2016) Stagione 1" / "Heidi - Stagione 01 Episodi 39":
+    # la stagione va nel campo stagione, non nel nome (niente doppioni).
+    match = re.search(r"(?i)[\s\-–—]+stagione\s*(\d{1,2})\b.*$", nome)
+    if match and len(nome[:match.start()].strip()) >= 3:
+        if not stagione:
+            stagione = int(match.group(1))
+        nome = nome[:match.start()].strip(" -–—")
+    nome = re.sub(r"(?i)\s+(episodio|puntata)$", "", nome).strip()
+    if re.fullmatch(r"(?i)(stagione|serie|episodio|puntata|season)\s*\d*", nome):
+        return None
+    nome = _ALIAS_SERIE.get(normalizza(nome), nome)
+    return nome, stagione
+
+
 def nome_cartella_serie(serie: str, stagione: int) -> str:
     if stagione:
         return f"{serie} — Stagione {stagione}"
@@ -570,6 +602,10 @@ class Archivio:
             if not analisi:
                 continue
             serie, stagione, numero, etichetta = analisi
+            canonico = nome_serie_canonico(serie, stagione)
+            if not canonico:
+                continue
+            serie, stagione = canonico
             chiave = (normalizza(serie), stagione)
             gruppo = gruppi.setdefault(chiave, {
                 "serie": serie, "stagione": stagione,

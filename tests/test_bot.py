@@ -859,6 +859,16 @@ class TestSerieStagioni(Base):
         self.assertEqual(len(testi), 2)
         self.assertIn("Chrono Crusade (24 episodi)", testi[1])
 
+    def test_nome_serie_canonico(self):
+        from bot import nome_serie_canonico
+        self.assertIsNone(nome_serie_canonico("Stagione 1", 0))
+        self.assertIsNone(nome_serie_canonico("EPISODIO", 0))
+        self.assertEqual(nome_serie_canonico("PJ Masks (2016) Stagione 1", 1),
+                         ("PJ Masks (2016)", 1))
+        self.assertEqual(
+            nome_serie_canonico("KEN ILGUERRIERO - HOKUTO NO KEN", 1),
+            ("Ken Il Guerriero", 1))
+
 
 if __name__ == "__main__":
     unittest.main()
