@@ -121,6 +121,10 @@ def prima_frase(testo: str) -> str:
                 and (parola.group(1).lower() in abbreviazioni
                      or len(parola.group(1)) == 1)):
             continue
+        # "Suits Stagione 7 7. Completa rivelazione": il punto è
+        # dell'episodio numerato, non fine frase.
+        if match.group() == "." and re.search(r"\s\d{1,3}$", prima):
+            continue
         candidato = candidato[:match.end()]
         break
     candidato = re.sub(r"\s+", " ", candidato).strip(" -–—|")
@@ -302,6 +306,15 @@ def etichetta_episodio(caption: str) -> str:
         return testo
     if re.match(r"^\d{1,3}(?:\s*,\s*\d{1,3})+(?:\s+e\s+\d{1,3})?"
                 r"\s*(?:\(fine\))?$", testo, re.I):
+        return testo
+    # "23 e 24" / "1 e 2 puntata": pacchetto senza virgole.
+    if re.match(r"(?i)^\d{1,3}\s+e\s+\d{1,3}(?:\s+puntata)?"
+                r"\s*(?:\(fine\))?$", testo):
+        return testo
+    # "8." da solo e speciali decimali "17,5" / "7.5".
+    if re.match(r"^\d{1,3}\.$", testo):
+        return testo
+    if re.match(r"^\d{1,3}[.,]\d{1,2}$", testo):
         return testo
     for pattern in _PATTERN_EPISODIO:
         if pattern.match(testo):
@@ -1302,8 +1315,11 @@ class Bot:
             # "Re dei Mech 5" poi "Episodi 6, 7...": il titolo corrente
             # è la serie senza il numero, così il pacchetto eredita bene.
             analisi = analizza_episodio(frase)
-            corrente = (analisi[0] if analisi and not analisi[1]
-                        else frase)
+            if analisi:
+                corrente = analisi[0] + (
+                    f" Stagione {analisi[1]}" if analisi[1] else "")
+            else:
+                corrente = frase
             self._aggiorna_titolo_corrente(messaggio, chat_id, corrente)
             return frase
         precedente = self._precedente_valido(messaggio, chat_id)

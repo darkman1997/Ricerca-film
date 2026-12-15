@@ -603,6 +603,34 @@ class TestEpisodiAnime(Base):
                 for g in self.archivio.gruppi_serie()}
         self.assertEqual(nomi.get("Re dei Mech"), 7)
 
+    def test_titoli_solo_numero_ereditano_serie(self):
+        for caption in ("23 e 24", "1 e 2 puntata", "8.", "17,5", "7.5"):
+            self.assertEqual(etichetta_episodio(caption), caption)
+        # Superdog: pacchetto "23 e 24" poi numeri nudi.
+        self.bot.gestisci_update(msg_video(
+            caption="Superdog Black (1977) Stagione 1 22", unique="sd22",
+            data=T0, thread=7))
+        self.bot.gestisci_update(msg_video(
+            caption="23 e 24", unique="sd23", data=T0 + 1, thread=7))
+        self.bot.gestisci_update(msg_video(
+            caption="25", unique="sd25", data=T0 + 2, thread=7))
+        # Suits: "8." poi "9. Titolo" senza inquinare il titolo corrente.
+        self.bot.gestisci_update(msg_video(
+            caption="Suits (2018) Stagione 7 7. Completa rivelazione",
+            unique="su7", data=T0 + 3, thread=7))
+        self.bot.gestisci_update(msg_video(
+            caption="8.", unique="su8", data=T0 + 4, thread=7))
+        self.bot.gestisci_update(msg_video(
+            caption="9. Vergogna", unique="su9", data=T0 + 5, thread=7))
+        self.assertEqual(self.frasi(), [
+            "Superdog Black (1977) Stagione 1 22",
+            "Superdog Black (1977) Stagione 1 23 e 24",
+            "Superdog Black (1977) Stagione 1 25",
+            "Suits (2018) Stagione 7 7. Completa rivelazione",
+            "Suits (2018) Stagione 7 8.",
+            "Suits (2018) Stagione 7 9. Vergogna",
+        ])
+
     def test_titolo_corrente_persistito(self):
         with tempfile.TemporaryDirectory() as cartella:
             percorso = Path(cartella) / "stato.json"
