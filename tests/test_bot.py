@@ -631,6 +631,21 @@ class TestEpisodiAnime(Base):
             "Suits (2018) Stagione 7 9. Vergogna",
         ])
 
+    def test_reinoltro_corregge_serie_sbagliata(self):
+        # Titolo inquinato da un'eredità sbagliata, poi reinoltro con
+        # scheda giusta: stessa coda numerica, serie corretta vince.
+        self.archivio.salva_video(
+            file_id="f1", file_unique_id="sd23",
+            descrizione="Altra Serie 23 e 24", gruppo_id=GRUPPO,
+            message_id=1, media_group_id=None, data=T0, frase_pronta=True)
+        self.archivio.salva_video(
+            file_id="f1", file_unique_id="sd23",
+            descrizione="Superdog Black (1977) Stagione 1 23 e 24",
+            gruppo_id=GRUPPO, message_id=1, media_group_id=None,
+            data=T0 + 1, frase_pronta=True)
+        self.assertEqual(self.frasi(),
+                         ["Superdog Black (1977) Stagione 1 23 e 24"])
+
     def test_titolo_corrente_persistito(self):
         with tempfile.TemporaryDirectory() as cartella:
             percorso = Path(cartella) / "stato.json"

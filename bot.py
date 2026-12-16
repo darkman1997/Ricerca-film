@@ -760,11 +760,20 @@ class Archivio:
                 esistente = riga.get("prima_frase") or ""
                 # Aggiorna anche un titolo povero ("1.", "1x01" senza
                 # serie) quando il reinoltro porta quello completo.
+                # Coda numerica del titolo vecchio ("23 e 24",
+                # "9. Vergogna"): se il reinoltro con scheda porta
+                # la stessa coda con la serie giusta davanti, vince
+                # anche se il vecchio titolo aveva una serie sbagliata.
+                coda = re.search(r"(\d[\d\s.,e]*\d|\d+\.\s+\S.*)$",
+                                 esistente)
                 povero = (not esistente
                           or re.fullmatch(r"\d{1,3}\.?", esistente)
                           or etichetta_episodio(esistente)
                           or (len(frase) > len(esistente)
-                              and normalizza(esistente) in normalizza(frase)))
+                              and (normalizza(esistente)
+                                   in normalizza(frase)
+                                   or (coda and normalizza(coda.group(1))
+                                       in normalizza(frase)))))
                 if frase and povero and frase != esistente:
                     riga["prima_frase"] = frase
                     self._segna()
