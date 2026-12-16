@@ -267,8 +267,8 @@ def etichetta_episodio(caption: str) -> str:
     # etichetta hashtag, la serie la dà la scheda precedente. Se dopo
     # il trattino c'è il nome serie non è un'etichetta nuda.
     match_hash = re.match(
-        r"(?i)^ep\.?\s*(\d{1,3})\s+(?:#s(\d{1,2})\s+)?"
-        r"(?:#\w+\s*)+(?:[-–—]\s*(.+))?$", testo)
+        r"(?i)^(?:\w+\d*\s+#)?ep\.?\s*(\d{1,3})\s+(?:#s(\d{1,2})\s+)?"
+        r"(?:#\w+\s*)+(?:[-–—]?\s*(.+))?$", testo)
     if match_hash:
         # Anche con testo dopo il trattino (titolo episodio o nome
         # serie): la scheda precedente dà la serie giusta.
