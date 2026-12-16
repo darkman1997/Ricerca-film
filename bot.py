@@ -260,6 +260,10 @@ def etichetta_episodio(caption: str) -> str:
     righe = [r.strip() for r in (caption or "").splitlines() if r.strip()]
     if not righe:
         return ""
+    # Numeri con apici typo ("¹07" = 107, "09³" = 093): etichetta nuda.
+    if re.fullmatch(r"[0-9⁰¹²³⁴⁵⁶⁷⁸⁹]+", righe[0]):
+        righe[0] = righe[0].translate(str.maketrans(
+            "⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789"))
     testo = re.sub(r"\s+", " ", righe[0]).strip(" -–—|⭐️*")
     # Emoji/decorazioni iniziali (🤖S2 E1..., #ep.1 #ova): via.
     testo = re.sub(r"^[^\wÀ-ÿ]+", "", testo).strip()
@@ -585,6 +589,8 @@ def nome_serie_canonico(serie: str, stagione: int):
     # serie vera, niente cartella generica.
     if re.match(r"(?i)^(stagione|serie|episodio|puntata|season)\s*\d", nome):
         return None
+    if not any(c.isalpha() for c in nome):
+        return None
     # "PJ Masks (2016) Stagione 1" / "Heidi - Stagione 01 Episodi 39":
     # la stagione va nel campo stagione, non nel nome (niente doppioni).
     match = re.search(r"(?i)[\s\-–—]+stagione\s*(\d{1,2})\b.*$", nome)
@@ -609,7 +615,8 @@ def titolo_generico(testo: str) -> bool:
     pulito = re.sub(r"\s+", " ", pulito).strip()
     return bool(re.fullmatch(
         r"(?i)(stagione|serie|episodio|puntata|season)\s*\d*"
-        r"(\s+(sub\s*ita|ita))?", pulito))
+        r"(\s+(sub\s*ita|ita))?", pulito)
+        or re.fullmatch(r"[0-9⁰¹²³⁴⁵⁶⁷⁸⁹ ]+", testo or ""))
 
 
 def nome_cartella_serie(serie: str, stagione: int) -> str:

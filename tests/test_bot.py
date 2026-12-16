@@ -603,6 +603,8 @@ class TestEpisodiAnime(Base):
                         "puntata 3", "03"):
             self.assertEqual(etichetta_episodio(caption), caption)
         # Formati S/E normalizzati, serie dalla scheda precedente.
+        self.assertEqual(etichetta_episodio("¹07"), "107")
+        self.assertEqual(etichetta_episodio("09³"), "093")
         self.assertEqual(etichetta_episodio("S01E02"), "1x02")
         self.assertEqual(etichetta_episodio("S01 E08"), "1x08")
         self.assertEqual(
