@@ -904,6 +904,29 @@ class TestCartelle(Base):
         self.assertNotIn("Avanti ▶️", testi)
         self.assertEqual(testi[-1], "⬅️ Indietro")
 
+    def test_indietro_episodio_archivio_storico_torna_alla_serie(self):
+        # Episodi senza topic (Archivio storico): Indietro dal video
+        # deve tornare alla cartella serie, non alla home.
+        for i in range(1, 5):
+            self.bot.gestisci_update(msg_video(
+                caption=f"Steven Universe (2013) 5x{i:02d} titolo {i}",
+                unique=f"su{i}", data=T0 + i))
+        riga = self.archivio.video[0]
+        indietro = self.bot._pulsante_indietro(riga)
+        self.assertTrue(indietro["callback_data"].startswith("serie:"),
+                        indietro)
+        self.assertNotEqual(indietro["callback_data"], "menu:home")
+        self.chiamate.clear()
+        self.bot.gestisci_update({"callback_query": {
+            "id": "cb-ep", "from": {"id": UTENTE},
+            "data": f"video:{riga['id']}",
+            "message": {"chat": {"id": UTENTE, "type": "private"}},
+        }})
+        video = [p for m, p in self.chiamate if m == "sendVideo"][0]
+        indietro = video["reply_markup"]["inline_keyboard"][-1][0]
+        self.assertTrue(indietro["callback_data"].startswith("serie:"),
+                        indietro)
+
     def test_preferiti_aggiungi_lista_rimuovi(self):
         self.bot.gestisci_update(self.topic(10, "Film"))
         self.bot.gestisci_update(msg_video(caption="Dune (2021).",

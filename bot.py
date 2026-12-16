@@ -885,6 +885,55 @@ class Archivio:
                 return gruppo
         return None
 
+    def gruppo_di(self, riga):
+        """Gruppo serie/stagione a cui appartiene il video, se c'è."""
+        analisi = analizza_episodio(riga.get("prima_frase", ""))
+        if not analisi:
+            return None
+        canonico = nome_serie_canonico(analisi[0], analisi[1])
+        if not canonico:
+            return None
+        serie, stagione = canonico
+        chiave = (normalizza(serie), stagione)
+        episodi = []
+        for altra in self.video:
+            a = analizza_episodio(altra.get("prima_frase", ""))
+            if not a:
+                continue
+            c = nome_serie_canonico(a[0], a[1])
+            if c and (normalizza(c[0]), c[1]) == chiave:
+                episodi.append((a[2], a[3], altra))
+        if not episodi:
+            return None
+        # Stesse regole di gruppi_serie: gruppo vero, non sequel film.
+        if len(episodi) < 3:
+            esplicito = all(
+                re.search(r"(?i)(\b\d{1,2}\s*[x×]\s*\d{1,3}\b"
+                          r"|\bs\d{1,2}\s*e\d{1,3}\b"
+                          r"|\b(?:episodio|ep\.?|puntata)[\s\-–—]*\d{1,3}\b"
+                          r"|-ep-\s*\d)",
+                          r.get("prima_frase", ""))
+                for _, _, r in episodi)
+            if not esplicito:
+                return None
+        numeri = [n for n, _, _ in episodi]
+        solo_finale = all(
+            re.search(r"\s\d{1,3}$", r.get("prima_frase", ""))
+            and not re.search(
+                r"(?i)\b(episodio|ep\.?|puntata|stagione|season)\b",
+                r.get("prima_frase", ""))
+            and not re.search(r"(?i)(episodio|ep\.?|puntata|lesson|lezione)\s+\d+$",
+                              r.get("prima_frase", ""))
+            and not re.search(r"\d+\.\s", r.get("prima_frase", ""))
+            and not re.search(r"\d+x\d+", r.get("prima_frase", ""))
+            for _, _, r in episodi)
+        if solo_finale and not (
+                len(numeri) >= 5 and max(numeri) <= len(numeri) + 5):
+            return None
+        return {"serie": serie, "stagione": stagione,
+                "nome": nome_cartella_serie(serie, stagione),
+                "id": id_serie(serie, stagione), "episodi": episodi}
+
     # -- episodi visti ----------------------------------------------------
     def segna_visto(self, utente_id, video_id: int, visto=True) -> None:
         if utente_id is None:
@@ -1246,6 +1295,12 @@ class Bot:
             return {"text": f"⬅️ Indietro ({nome})"[:60],
                     "callback_data": f"cartella:{cartella_id}:{pagina}"}
         if riga is not None:
+            # Episodio: Indietro torna alla sua cartella serie/stagione,
+            # anche se aperto senza origine (es. Archivio storico).
+            gruppo = self.archivio.gruppo_di(riga)
+            if gruppo:
+                return {"text": f"⬅️ Indietro ({gruppo['nome']})"[:60],
+                        "callback_data": f"serie:{gruppo['id']}"}
             categoria = self.archivio.categoria_video(riga)
             if categoria != SENZA_CARTELLA:
                 return {"text": f"⬅️ Indietro ({categoria})"[:60],
