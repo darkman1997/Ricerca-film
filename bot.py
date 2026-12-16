@@ -27,6 +27,8 @@ COMANDI = [
     {"command": "aiuto", "description": "Mostra l'aiuto"},
 ]
 SENZA_CARTELLA = "Senza cartella"
+# Cartelle topic da non mostrare in /cartelle (richiesta di Francesco).
+CARTELLE_NASCOSTE = {"Link vari gruppi"}
 # Marcatore import privato (lettore cronologia): un messaggio di testo
 # "#cartella Serie tv" prima dei video importati dice al bot in quale
 # cartella metterli, finché non arriva un altro marcatore.
@@ -632,6 +634,8 @@ class Archivio:
         conteggi: dict[str, int] = {}
         for riga in self.video:
             nome = self.categoria_video(riga)
+            if nome in CARTELLE_NASCOSTE:
+                continue
             conteggi[nome] = conteggi.get(nome, 0) + 1
         return sorted(conteggi.items(),
                       key=lambda x: (-x[1], normalizza(x[0])))

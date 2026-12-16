@@ -712,6 +712,12 @@ class TestCartelle(Base):
             "Full Monty 1x8.")
         self.assertEqual(self.chiamate, [])  # invisibile nel gruppo
 
+    def test_cartella_link_vari_gruppi_nascosta(self):
+        self.bot.gestisci_update(self.topic(40, "Link vari gruppi"))
+        self.bot.gestisci_update(msg_video(caption="Annuncio canale.",
+                                           unique="l1", thread=40, data=T0))
+        self.assertEqual(self.archivio.cartelle(), [])
+
     def test_topic_sconosciuto_provvisorio_poi_nome(self):
         self.bot.gestisci_update(msg_video(caption="Film horror.",
                                            unique="h1", thread=30, data=T0))
