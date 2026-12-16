@@ -263,6 +263,9 @@ def etichetta_episodio(caption: str) -> str:
     testo = re.sub(r"\s+", " ", righe[0]).strip(" -–—|⭐️*")
     # Emoji/decorazioni iniziali (🤖S2 E1..., #ep.1 #ova): via.
     testo = re.sub(r"^[^\wÀ-ÿ]+", "", testo).strip()
+    # Decorazioni interne: "⭐STAGIONE 5⭐ 5x18 TITOLO".
+    testo = re.sub(r"\s+", " ",
+                   re.sub(r"[⭐🌟✨️]+", " ", testo)).strip()
     # "#Ep1 #S1 #SubIta" / "#Ep12 #ITA" / "#Ep3 #OVA #SubIta - Fine":
     # etichetta hashtag, la serie la dà la scheda precedente. Se dopo
     # il trattino c'è il nome serie non è un'etichetta nuda.
@@ -305,13 +308,15 @@ def etichetta_episodio(caption: str) -> str:
         return etichetta[:200]
     # "Ep. 1 sincronismo" / "Ep.3 finalmente": etichetta + titolo.
     match_ep = re.match(
-        r"^(?:ep\.?|episodio|puntata)\s*(\d{1,3})x(\d{1,3})\s+(\S.*)$",
+        r"^(?:ep\.?|episodio|puntata)\s*(\d{1,3})x(\d{1,3})(?:\s+(\S.*))?$",
         testo, re.I)
     if match_ep:
-        return (f"{int(match_ep.group(1))}x{int(match_ep.group(2)):02d} "
-                f"{match_ep.group(3)}")[:200]
+        etichetta = f"{int(match_ep.group(1))}x{int(match_ep.group(2)):02d}"
+        if match_ep.group(3):
+            etichetta += f" {match_ep.group(3)}"
+        return etichetta[:200]
     match_ep = re.match(
-        r"^(?:ep\.?|episodio|puntata)\s*(\d{1,3})[\s:\-–—]+(\S.*)$", testo, re.I)
+        r"^(?:ep\.?|episodio|puntata)\s*(\d{1,3})(?:[\s:\-–—.]+|(?=[A-ZÀ-Þ]))(\S.*)$", testo, re.I)
     if match_ep and not re.match(r"(?i)s\d+\b", match_ep.group(2)):
         return f"Episodio {int(match_ep.group(1))} {match_ep.group(2)}"[:200]
     # "Stagione 2 1x05" / "Stagione 1 - Episodio 5": solo etichetta.
@@ -368,6 +373,20 @@ def etichetta_episodio(caption: str) -> str:
             return (f"Stagione {int(match_gen.group(1))} "
                     f"Episodio {int(match_gen.group(2))}")
         return f"Episodio {int(match_gen.group(2))}"
+    # "Serie 3 ep 12 1" / "Stagione 1 wp.11 Stagione 1 ep.12" /
+    # "Stagione 1 episodio.": nome generico, serie dalla scheda.
+    match_gen2 = re.match(
+        r"(?i)^(?:serie|stagione|season)\s*(\d{1,2})\s+"
+        r"(?:sub\s*ita\s+)?(?:ep\.?|episodio|puntata|wp\.?)\s*(\d{1,3})?\b\s*(\S.*)?$",
+        testo)
+    if match_gen2 and match_gen2.group(2):
+        etichetta = (f"Stagione {int(match_gen2.group(1))} "
+                     f"Episodio {int(match_gen2.group(2))}")
+        resto = (match_gen2.group(3) or "").strip(" -–—|()⭐️*")
+        # "Serie 3 ep 12 1": l'ultimo numero è la parte, tienilo.
+        if resto and not re.match(r"(?i)stagione\b", resto):
+            etichetta += f" {resto}"
+        return etichetta[:200]
     # Pacchetti di episodi in un solo video: "Episodi 6, 7, 8 e 9",
     # "Episodi da 1 a 16", "Episodio 3,4,5 e 6", "7,8,9 e 10".
     if re.match(r"(?i)^episodi\s+(?:da\s+|dal\s+)?\d[\d,\s]*"
@@ -540,6 +559,11 @@ def nome_serie_canonico(serie: str, stagione: int):
     nome = re.sub(r"[^\wÀ-ÿ\)]+$", "", nome).strip()
     nome = re.sub(r"[^\wÀ-ÿ\s\(\)'’.-]", "", nome).strip()
     if re.fullmatch(r"(?i)(stagione|serie|episodio|puntata|season)\s*\d*", nome):
+        return None
+    # Nome che inizia generico ("STAGIONE 2 SUB ITA",
+    # "Stagione 3 ep.2- titolo", "Episodio 27.Titolo"): manca la
+    # serie vera, niente cartella generica.
+    if re.match(r"(?i)^(stagione|serie|episodio|puntata|season)\s*\d", nome):
         return None
     # "PJ Masks (2016) Stagione 1" / "Heidi - Stagione 01 Episodi 39":
     # la stagione va nel campo stagione, non nel nome (niente doppioni).

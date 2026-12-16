@@ -610,6 +610,18 @@ class TestEpisodiAnime(Base):
             "4x05 PREVEDERE IL FUTURO")
         self.assertEqual(etichetta_episodio("S05E10 inglese"),
                          "5x10 inglese")
+        # Nome serie generico: etichetta nuda, serie dalla scheda.
+        self.assertEqual(
+            etichetta_episodio("⭐️STAGIONE 5⭐️ 5x18 UNA ROSA SENZA SPINE"),
+            "5x18 UNA ROSA SENZA SPINE")
+        self.assertEqual(etichetta_episodio("Serie 3 ep 12 1"),
+                         "Stagione 3 Episodio 12 1")
+        self.assertEqual(etichetta_episodio("Episodio 1x2"), "1x02")
+        self.assertEqual(etichetta_episodio("STAGIONE 2 SUB ITA Ep.1"),
+                         "Stagione 2 Episodio 1")
+        from bot import nome_serie_canonico
+        self.assertIsNone(nome_serie_canonico("STAGIONE 2 SUB ITA", 0))
+        self.assertIsNone(nome_serie_canonico("STAGIONE 5", 5))
         # Hashtag: etichetta nuda, serie dalla scheda; con nome serie
         # dopo il trattino la riconosce analizza_episodio.
         self.assertEqual(etichetta_episodio("#Ep1 #S1 #SubIta"), "1x01")
