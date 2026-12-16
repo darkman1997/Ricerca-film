@@ -622,6 +622,15 @@ class TestEpisodiAnime(Base):
         from bot import nome_serie_canonico
         self.assertIsNone(nome_serie_canonico("STAGIONE 2 SUB ITA", 0))
         self.assertIsNone(nome_serie_canonico("STAGIONE 5", 5))
+        # Formati scoperti in discovery: -EP- N, Serie-N, N.Serie.
+        self.assertEqual(analizza_episodio("GATCHAMAN -EP- 32 Le spore")[:3],
+                         ("GATCHAMAN", 0, 32))
+        self.assertEqual(analizza_episodio("GOLDRAKE-71 – Il destino")[:3],
+                         ("GOLDRAKE", 0, 71))
+        self.assertEqual(analizza_episodio("02.Robotech")[:3],
+                         ("Robotech", 0, 2))
+        self.assertEqual(etichetta_episodio("07 - Robottino al circo"),
+                         "Episodio 7 Robottino al circo")
         # Hashtag: etichetta nuda, serie dalla scheda; con nome serie
         # dopo il trattino la riconosce analizza_episodio.
         self.assertEqual(etichetta_episodio("#Ep1 #S1 #SubIta"), "1x01")

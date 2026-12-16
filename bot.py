@@ -390,6 +390,13 @@ def etichetta_episodio(caption: str) -> str:
         if resto and not re.match(r"(?i)stagione\b", resto):
             etichetta += f" {resto}"
         return etichetta[:200]
+    # "07 - Titolo episodio" / "¹07 124": numero nudo, serie da scheda.
+    match_nudo = re.match(r"^(\d{1,3})\s*[–—-]\s*(\S.*)$", testo)
+    if match_nudo and not re.match(r"(?i)\d{4}\b", match_nudo.group(2)):
+        return f"Episodio {int(match_nudo.group(1))} {match_nudo.group(2)}"[:200]
+    match_sup = re.match(r"^¹\d{1,2}\s+(\d{1,3})$", testo)
+    if match_sup:
+        return f"Episodio {int(match_sup.group(1))}"
     # Pacchetti di episodi in un solo video: "Episodi 6, 7, 8 e 9",
     # "Episodi da 1 a 16", "Episodio 3,4,5 e 6", "7,8,9 e 10".
     if re.match(r"(?i)^episodi\s+(?:da\s+|dal\s+)?\d[\d,\s]*"
@@ -462,7 +469,10 @@ _PATTERN_SERIE = (
     (re.compile(r"^(.+?)\s*\(\s*(?:episodio|ep\.?)\s*(\d{1,3})\s*\)\s*(.+)?$", re.I), None),
     (re.compile(r"^(.+?)\s+(\d{1,3})\s+(?:episodio|puntata)\b\s*(.+)?$", re.I), None),
     # Serie Episodio 4 [titolo] (stagione ignota: 0)
-    (re.compile(r"^(.+?)[\s\-–—.]+(?:episodio|ep\.?|puntata|lesson|lezione)\s*(\d{1,3})(?:\s*[-–—:.]+\s*|\s+)?(.+)?$", re.I), None),
+    (re.compile(r"^(.+?)[\s\-–—.]+(?:episodio|ep\.?|puntata|lesson|lezione)[\s\-–—]*(\d{1,3})(?:\s*[-–—:.]+\s*|\s+)?(.+)?$", re.I), None),
+    # Serie-N [– titolo] / N.Serie (numero episodio attaccato)
+    (re.compile(r"^(.+?[A-Za-zÀ-ÿ])\s*-\s*(\d{1,3})(?:\s*[–—-]\s*(.+))?$", re.I), None),
+    (re.compile(r"^(\d{1,3})\.([A-Za-zÀ-ÿ].*)$", re.I), "numero_serie"),
     # Titolo lungo (STAGIONE 1 EP.1) in coda
     (re.compile(r"^(.+?)\s*\(\s*stagione\s*(\d{1,2})\s*(?:ep\.?|episodio)\s*(\d{1,3})\s*\)\s*$", re.I), True),
     # The Ancient Magus' bride1x13 (serie attaccata al numero)
@@ -534,6 +544,12 @@ def analizza_episodio(frase: str):
             stagione = 0
             numero = int(re.search(r"\d+", match.group(2)).group())
             etichetta = f"Episodi {match.group(2).strip()}"
+        elif con_stagione == "numero_serie":
+            serie = match.group(2).strip(" -–—|.")
+            if not serie or not any(c.isalpha() for c in serie):
+                continue
+            stagione, numero = 0, int(match.group(1))
+            etichetta = f"Episodio {numero}"
         elif con_stagione == "finale":
             stagione, numero = 0, int(match.group(2))
             etichetta = f"Episodio {numero}"
@@ -559,6 +575,7 @@ def nome_serie_canonico(serie: str, stagione: int):
     nome = serie.strip(" \t-–—|")
     nome = re.sub(r"^[^\wÀ-ÿ]+", "", nome).strip()
     nome = re.sub(r"(?i)^titolo:\s*", "", nome).strip()
+    nome = re.sub(r"(?i)^\[?ep\.?\s*(sub\s*)?ita\]?\s*", "", nome).strip()
     nome = re.sub(r"[^\wÀ-ÿ\)]+$", "", nome).strip()
     nome = re.sub(r"[^\wÀ-ÿ\s\(\)'’.-]", "", nome).strip()
     if re.fullmatch(r"(?i)(stagione|serie|episodio|puntata|season)\s*\d*", nome):
@@ -829,13 +846,26 @@ class Archivio:
         risultato = []
         for gruppo in gruppi.values():
             if len(gruppo["episodi"]) < minimo:
-                continue
+                # Pattern episodio esplicito (NxNN/SxxExx/Ep N): è una
+                # puntata anche da sola, cartella comunque.
+                esplicito = all(
+                    re.search(r"(?i)(\b\d{1,2}\s*[x×]\s*\d{1,3}\b"
+                              r"|\bs\d{1,2}\s*e\d{1,3}\b"
+                              r"|\b(?:episodio|ep\.?|puntata)[\s\-–—]*\d{1,3}\b"
+                              r"|-ep-\s*\d)",
+                              r.get("prima_frase", ""))
+                    for _, _, r in gruppo["episodi"])
+                if not esplicito:
+                    continue
             # Gruppi da solo numero finale ("LA SIGNORA IN ROSA 42"):
             # veri solo se tanti e con numerazione plausibile, così i
             # sequel dei film (Sharknado 2, 3...) non diventano serie.
             numeri = [n for n, _, _ in gruppo["episodi"]]
             solo_finale = all(
                 re.search(r"\s\d{1,3}$", r.get("prima_frase", ""))
+                and not re.search(
+                    r"(?i)\b(episodio|ep\.?|puntata|stagione|season)\b",
+                    r.get("prima_frase", ""))
                 and not re.search(r"(?i)(episodio|ep\.?|puntata|lesson|lezione)\s+\d+$",
                                   r.get("prima_frase", ""))
                 and not re.search(r"\d+\.\s", r.get("prima_frase", ""))
