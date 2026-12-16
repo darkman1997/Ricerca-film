@@ -267,15 +267,15 @@ def etichetta_episodio(caption: str) -> str:
     # etichetta hashtag, la serie la dà la scheda precedente. Se dopo
     # il trattino c'è il nome serie non è un'etichetta nuda.
     match_hash = re.match(
-        r"(?i)^(?:\w+\d*\s+#)?ep\.?\s*(\d{1,3})\s+(?:#s(\d{1,2})\s+)?"
+        r"(?i)^(?:\w+\d*\s+#)?ep\.?\s*(\d{1,3}(?:[.,]\d)?)\s+(?:#s(\d{1,2})\s+)?"
         r"(?:#\w+\s*)+(?:[-–—]?\s*(.+))?$", testo)
     if match_hash:
         # Anche con testo dopo il trattino (titolo episodio o nome
         # serie): la scheda precedente dà la serie giusta.
+        numero_hash = int(re.split(r"[.,]", match_hash.group(1))[0])
         if match_hash.group(2):
-            return (f"{int(match_hash.group(2))}x"
-                    f"{int(match_hash.group(1)):02d}")
-        return f"Episodio {int(match_hash.group(1))}"
+            return f"{int(match_hash.group(2))}x{numero_hash:02d}"
+        return f"Episodio {numero_hash}"
     match_hash = re.match(r"(?i)^ep\.?\s*(\d{1,3})$", testo)
     if match_hash and (caption or "").strip().startswith("#"):
         return f"Episodio {int(match_hash.group(1))}"
@@ -912,9 +912,17 @@ class Archivio:
                 coda = re.search(
                     r"(\d{1,3}\.\s+[A-Za-zÀ-ÿ].*"
                     r"|\d{1,3}(?:\s+e\s+\d{1,3})?)$", esistente)
+                analisi_vecchia = analizza_episodio(esistente)
+                analisi_nuova = analizza_episodio(frase)
+                stessa_puntata = (
+                    analisi_vecchia and analisi_nuova
+                    and analisi_vecchia[1:3] == analisi_nuova[1:3]
+                    and normalizza(analisi_vecchia[0])
+                    != normalizza(analisi_nuova[0]))
                 povero = (not esistente
                           or re.fullmatch(r"\d{1,3}\.?", esistente)
                           or etichetta_episodio(esistente)
+                          or stessa_puntata
                           or (len(frase) > len(esistente)
                               and (normalizza(esistente)
                                    in normalizza(frase)
