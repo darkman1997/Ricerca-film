@@ -610,6 +610,20 @@ class TestEpisodiAnime(Base):
             "4x05 PREVEDERE IL FUTURO")
         self.assertEqual(etichetta_episodio("S05E10 inglese"),
                          "5x10 inglese")
+        # Hashtag: etichetta nuda, serie dalla scheda; con nome serie
+        # dopo il trattino la riconosce analizza_episodio.
+        self.assertEqual(etichetta_episodio("#Ep1 #S1 #SubIta"), "1x01")
+        self.assertEqual(etichetta_episodio("#Ep12 #ITA - Fine"),
+                         "Episodio 12")
+        self.assertEqual(
+            analizza_episodio("#Ep6 #S1 #ITA - Duel Monsters"),
+            ("Duel Monsters", 1, 6, "1x06"))
+        self.assertEqual(
+            analizza_episodio("Blue dragon ep 35Le rovine")[0],
+            "Blue dragon")
+        self.assertEqual(
+            analizza_episodio("Serie - Titolo...S01E15")[:3],
+            ("Serie - Titolo", 1, 15))
         for caption in ("Blue Cave (2024)", ""):
             self.assertEqual(etichetta_episodio(caption), "")
         # "1x01 titolo" e "5 x 13 titolo": etichetta + titolo episodio,

@@ -263,6 +263,22 @@ def etichetta_episodio(caption: str) -> str:
     testo = re.sub(r"\s+", " ", righe[0]).strip(" -–—|⭐️*")
     # Emoji/decorazioni iniziali (🤖S2 E1..., #ep.1 #ova): via.
     testo = re.sub(r"^[^\wÀ-ÿ]+", "", testo).strip()
+    # "#Ep1 #S1 #SubIta" / "#Ep12 #ITA" / "#Ep3 #OVA #SubIta - Fine":
+    # etichetta hashtag, la serie la dà la scheda precedente. Se dopo
+    # il trattino c'è il nome serie non è un'etichetta nuda.
+    match_hash = re.match(
+        r"(?i)^ep\.?\s*(\d{1,3})\s+(?:#s(\d{1,2})\s+)?"
+        r"(?:#\w+\s*)+(?:[-–—]\s*(.+))?$", testo)
+    if match_hash:
+        # Anche con testo dopo il trattino (titolo episodio o nome
+        # serie): la scheda precedente dà la serie giusta.
+        if match_hash.group(2):
+            return (f"{int(match_hash.group(2))}x"
+                    f"{int(match_hash.group(1)):02d}")
+        return f"Episodio {int(match_hash.group(1))}"
+    match_hash = re.match(r"(?i)^ep\.?\s*(\d{1,3})$", testo)
+    if match_hash and (caption or "").strip().startswith("#"):
+        return f"Episodio {int(match_hash.group(1))}"
     # "S4 E5 — titolo" / "S05E10 inglese" / "S01 E08": etichetta
     # stagione-episodio, la serie la dà la scheda precedente.
     match_se = re.match(
@@ -403,7 +419,7 @@ _PATTERN_SERIE = (
     (re.compile(r"^(.+?)\s+stagione\s+(\d{1,2})\s+(?:ep\.?|episodio|puntata)\s*(\d{1,3})(?:\s+(.+))?$", re.I), True),
     # Serie-2 STAGIONE EP-3 / Serie (stagione 9)ep.11 / Gotham stagione
     # 3 ep.21-22 / Flor: Stagione 1 EP 4O (O al posto dello zero)
-    (re.compile(r"^(.+?)[\s\-–—(:]+(?:(\d{1,2})\s+stagione|stagione\s*(\d{1,2}))[)\s\-–—:]*(?:ep\.?|episodio|puntata)?[-\s]*([0-9O]{1,3})(?:\s*[-–—]\s*\d{1,3})?(?:[\s\-–—:(]+(.+))?$", re.I), "stagione_ep"),
+    (re.compile(r"^(.+?)[\s\-–—(:]+(?:(\d{1,2})\s+stagione|stagione\s*(\d{1,2}))[)\s\-–—:]*(?:ep\.?|episodio|puntata)?[-\s]*([0-9O]{1,3}(?:[.,]\d)?)(?:\s*[-–—]\s*\d{1,3})?(?:[\s\-–—:(]+(.+))?$", re.I), "stagione_ep"),
     # Serie - S1: EP.29: Titolo episodio
     (re.compile(r"^(.+?)\s*[-–—]\s*s(\d{1,2})\s*:\s*(?:ep\.?|episodio)\s*(\d{1,3})\s*[:\-–—]?\s*(.+)?$", re.I), True),
     # Serie Episodio 1x01Titolo (numero NxNN dopo "Episodio")
@@ -413,7 +429,7 @@ _PATTERN_SERIE = (
     # "Nino 1x12Titolo", serie numeriche "24 1x15" / "11.22.63 1x04"
     (re.compile(r"^(.+?)[\s.\-–—:]+(\d{1,2})\s*[x×]\s*(\d{1,3})[a-z]?(?:\s*[-–—:]\s*|\s+)?(.+)?$", re.I), True),
     # Serie S01E04 [titolo]
-    (re.compile(r"^(.+?)\s+s(\d{1,2})\s*e(\d{1,3})(?:\s*[-–—]\s*|\s+)?(.+)?$", re.I), True),
+    (re.compile(r"^(.+?)(?:\s+|\.{2,}|!)s(\d{1,2})\s*e(\d{1,3})(?:\s*[-–—]\s*|\s+)?(.+)?$", re.I), True),
     # Serie [Stagione N] 1. Titolo episodio
     (re.compile(r"^(.+?)(?:\s+stagione\s+(\d{1,2}))?\s+(\d{1,3})\.\s+(.+)$", re.I), False),
     # Serie Episodio 1 S2 [(Episodio 25)]
@@ -424,7 +440,7 @@ _PATTERN_SERIE = (
     (re.compile(r"^(.+?)\s*\(\s*(?:episodio|ep\.?)\s*(\d{1,3})\s*\)\s*(.+)?$", re.I), None),
     (re.compile(r"^(.+?)\s+(\d{1,3})\s+(?:episodio|puntata)\b\s*(.+)?$", re.I), None),
     # Serie Episodio 4 [titolo] (stagione ignota: 0)
-    (re.compile(r"^(.+?)\s+(?:episodio|ep\.?|puntata|lesson|lezione)\s*(\d{1,3})\.?\s*(?:\s+(.+))?$", re.I), None),
+    (re.compile(r"^(.+?)[\s\-–—.]+(?:episodio|ep\.?|puntata|lesson|lezione)\s*(\d{1,3})(?:\s*[-–—:.]+\s*|\s+)?(.+)?$", re.I), None),
     # Titolo lungo (STAGIONE 1 EP.1) in coda
     (re.compile(r"^(.+?)\s*\(\s*stagione\s*(\d{1,2})\s*(?:ep\.?|episodio)\s*(\d{1,3})\s*\)\s*$", re.I), True),
     # The Ancient Magus' bride1x13 (serie attaccata al numero)
@@ -443,6 +459,20 @@ def analizza_episodio(frase: str):
     testo = re.sub(r"^[^\wÀ-ÿ]+", "", testo).strip()
     if not testo:
         return None
+    # "#Ep6 #S1 #ITA - Duel Monsters": serie dopo il trattino.
+    match_hash = re.match(
+        r"(?i)^ep\.?\s*(\d{1,3})\s+(?:#s(\d{1,2})\s+)?"
+        r"(?:#\w+\s*)+[-–—]\s*(.+)$", testo)
+    if match_hash:
+        serie = match_hash.group(3).strip(" -–—|")
+        serie = re.sub(r"(?i)\s*[-–—]\s*\(?fine\)?$", "", serie).strip()
+        if serie and serie.lower() not in ("fine", "(fine)") \
+                and any(c.isalpha() for c in serie):
+            stagione = int(match_hash.group(2) or 0)
+            numero = int(match_hash.group(1))
+            etichetta = (f"{stagione}x{numero:02d}" if stagione
+                         else f"Episodio {numero}")
+            return serie, stagione, numero, etichetta
     for pattern, con_stagione in _PATTERN_SERIE:
         match = pattern.match(testo)
         if not match:
@@ -461,7 +491,8 @@ def analizza_episodio(frase: str):
             continue
         if con_stagione == "stagione_ep":
             stagione = int(match.group(2) or match.group(3))
-            numero = int(match.group(4).replace("O", "0").replace("o", "0"))
+            numero = int(re.split(r"[.,]", match.group(4))[0]
+                         .replace("O", "0").replace("o", "0"))
             resto = (match.group(5) or "").strip(" -–—|()")
             etichetta = f"{stagione}x{numero:02d}" + (f" {resto}" if resto else "")
             return serie, stagione, numero, etichetta[:120]
