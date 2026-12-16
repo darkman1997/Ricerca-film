@@ -579,6 +579,19 @@ def nome_serie_canonico(serie: str, stagione: int):
     return nome, stagione
 
 
+def titolo_generico(testo: str) -> bool:
+    """True se il testo è solo un'intestazione generica, senza serie.
+
+    "⭐STAGIONE 5⭐", "STAGIONE 2 SUB ITA", "Serie 3": non deve
+    diventare il titolo corrente né la base di un episodio.
+    """
+    pulito = re.sub(r"[^\wÀ-ÿ ]", " ", testo or "")
+    pulito = re.sub(r"\s+", " ", pulito).strip()
+    return bool(re.fullmatch(
+        r"(?i)(stagione|serie|episodio|puntata|season)\s*\d*"
+        r"(\s+(sub\s*ita|ita))?", pulito))
+
+
 def nome_cartella_serie(serie: str, stagione: int) -> str:
     if stagione:
         return f"{serie} — Stagione {stagione}"
@@ -1569,7 +1582,11 @@ class Bot:
             # corrente (una caption vera arrivata dopo la scheda aggiorna
             # il titolo corrente e deve prevalere sulla scheda vecchia).
             precedente = self._precedente_valido(messaggio, chat_id)
+            if titolo_generico(precedente):
+                precedente = ""
             corrente = self._titolo_corrente_valido(messaggio, chat_id)
+            if titolo_generico(corrente):
+                corrente = ""
             base = corrente
             if precedente and not etichetta_episodio(precedente):
                 ultimo = self.archivio.ultimo_testo(
@@ -1678,7 +1695,7 @@ class Bot:
                     estrai_info_scheda(testo))
             # Nuova scheda/descrizione: diventa il titolo corrente della
             # serie (sostituisce quello precedente) per gli episodi.
-            if not etichetta_episodio(testo):
+            if not etichetta_episodio(testo) and not titolo_generico(testo):
                 chiave = mittente if self.richiedi_stesso_mittente else None
                 self.archivio.ricorda_titolo_corrente(
                     chat_id, messaggio.get("message_thread_id"), chiave,
