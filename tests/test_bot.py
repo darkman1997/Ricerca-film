@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from bot import (  # noqa: E402
     COMANDI, Archivio, Bot, esegui_sessione, imposta_menu_comandi,
-    etichetta_episodio, normalizza, prima_frase,
+    analizza_episodio, etichetta_episodio, normalizza, prima_frase,
 )
 
 GRUPPO = -100123
@@ -556,6 +556,47 @@ class TestEpisodiAnime(Base):
         bot.gestisci_update(msg_video(caption="1x02", unique="s2",
                                       data=T0 + 60 + 3601, thread=7))
         self.assertEqual(self.frasi(), [f"{TITOLO_ICEBLADE} 1x01", "1x02"])
+
+    def test_formati_audit_tappeto_2026_12_16(self):
+        # Formati veri trovati nell'audit di tutti i titoli.
+        casi = {
+            "06x11 - Vikings": ("Vikings", 6, 11),
+            "Van Helsing.5x01": ("Van Helsing", 5, 1),
+            "24 1x15": ("24", 1, 15),
+            "11.22.63 1x04 ITA": ("11.22.63", 1, 4),
+            "SLASHER 1x03: Come il fuoco": ("SLASHER", 1, 3),
+            "Gli Snorky 1x02b alieni": ("Gli Snorky", 1, 2),
+            "The Seven Deadly Sins -1×14 titolo":
+                ("The Seven Deadly Sins", 1, 14),
+            "L’INCREDIBILE HULK-2 STAGIONE EP-3":
+                ("L’INCREDIBILE HULK", 2, 3),
+            "Gotham stagione 3 ep.21-22": ("Gotham", 3, 21),
+            "Happy days (stagione 9)ep.11": ("Happy days", 9, 11),
+            "Flor 1: Stagione 1 EP 4O": ("Flor 1", 1, 40),
+            "Kally's Mashup - S1: EP.29: Titolo": ("Kally's Mashup", 1, 29),
+            "Shin Hakkenden Episodio 1x01Lacrime": ("Shin Hakkenden", 1, 1),
+            "Le nuove avventure di kimba (episodio 1)":
+                ("Le nuove avventure di kimba", 0, 1),
+            "Cilek Kokusu 5 Episodio Sub Ita": ("Cilek Kokusu", 0, 5),
+            "devilman 1 puntata": ("devilman", 0, 1),
+        }
+        for titolo, atteso in casi.items():
+            analisi = analizza_episodio(titolo)
+            self.assertIsNotNone(analisi, titolo)
+            self.assertEqual(analisi[:3], atteso, titolo)
+        # Etichette nude (serie dalla scheda): emoji, doppi, generiche.
+        self.assertEqual(etichetta_episodio("🤖S2 E1 — TITOLO🤖"),
+                         "2x01 TITOLO")
+        self.assertEqual(etichetta_episodio("🤖S1 E37 & 38 — A & B🤖"),
+                         "1x37 A & B")
+        self.assertEqual(etichetta_episodio("Stagione 3 ep.2- Titolo"),
+                         "Stagione 3 Episodio 2 Titolo")
+        self.assertEqual(etichetta_episodio("Episodio 2 S2 (Episodio 26)"),
+                         "Stagione 2 Episodio 2")
+        self.assertEqual(etichetta_episodio("Puntata ep 9"), "Episodio 9")
+        self.assertEqual(
+            etichetta_episodio("✅ Stagione 2 Stagione 2 ep.1"),
+            "Stagione 2 Episodio 1")
 
     def test_formati_episodio_e_caption_vera(self):
         for caption in ("1x01", "Ep. 3", "Episodio 3",

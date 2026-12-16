@@ -261,25 +261,31 @@ def etichetta_episodio(caption: str) -> str:
     if not righe:
         return ""
     testo = re.sub(r"\s+", " ", righe[0]).strip(" -–—|⭐️*")
+    # Emoji/decorazioni iniziali (🤖S2 E1..., #ep.1 #ova): via.
+    testo = re.sub(r"^[^\wÀ-ÿ]+", "", testo).strip()
     # "S4 E5 — titolo" / "S05E10 inglese" / "S01 E08": etichetta
     # stagione-episodio, la serie la dà la scheda precedente.
     match_se = re.match(
-        r"(?i)^s(\d{1,2})\s*e(\d{1,3})(?:\s*[-–—:]\s*|\s+)?(\S.*)?$",
+        r"(?i)^s(\d{1,2})\s*e(\d{1,3})(?:\s*(?:&|e|[-–—])\s*\d{1,3})?"
+        r"(?:\s*[-–—:]\s*|\s+)?(\S.*)?$",
         testo)
     if match_se:
         etichetta = f"{int(match_se.group(1))}x{int(match_se.group(2)):02d}"
-        resto = (match_se.group(3) or "").strip(" -–—|⭐️*")
+        resto = re.sub(r"[^\wÀ-ÿ\)]+$", "",
+                       (match_se.group(3) or "").strip(" -–—|⭐️*"))
         if resto:
             etichetta += f" {resto}"
         return etichetta[:200]
     # "5 x 13 il diamante del giorno" / "5×13 titolo": etichetta con
     # spazi intorno alla x, la serie la dà la scheda precedente.
-    match_x = re.match(r"^(\d{1,2})\s*[x×]\s*(\d{1,3})(?:\s+(\S.*))?$",
-                       testo, re.I)
+    match_x = re.match(
+        r"^(\d{1,2})\s*[x×]\s*(\d{1,3})(?:\s+(\S.*)|([A-ZÀ-Þ].*))?$",
+        testo, re.I)
     if match_x:
         etichetta = f"{int(match_x.group(1))}x{int(match_x.group(2)):02d}"
-        if match_x.group(3):
-            etichetta += f" {match_x.group(3)}"
+        resto_x = match_x.group(3) or match_x.group(4)
+        if resto_x:
+            etichetta += f" {resto_x}"
         return etichetta[:200]
     # "Ep. 1 sincronismo" / "Ep.3 finalmente": etichetta + titolo.
     match_ep = re.match(
@@ -310,6 +316,42 @@ def etichetta_episodio(caption: str) -> str:
         if match_st.group(3):
             etichetta += match_st.group(3)
         return etichetta[:200]
+    # "Stagione 3 ep.2- Titolo" / "Stagione 0 ep.1(le origini)" /
+    # "Stagione 3 ep.12-13": etichetta nuda con stagione.
+    match_st = re.match(
+        r"(?i)^stagione\s*(\d{1,2})\s*(?:ep\.?|episodio|puntata)\s*"
+        r"(\d{1,3})(?:\s*[-–—]\s*\d{1,3})?\s*[-–—:(]?\s*(\S.*)?$",
+        testo)
+    if match_st:
+        etichetta = (f"Stagione {int(match_st.group(1))} "
+                     f"Episodio {int(match_st.group(2))}")
+        resto = (match_st.group(3) or "").strip(" -–—|()⭐️*")
+        if resto and not re.match(r"(?i)tutti\b", resto):
+            etichetta += f" {resto}"
+        return etichetta[:200]
+    # "Episodio 2 S2 (Episodio 26)": stagione dopo il numero.
+    match_es = re.match(
+        r"(?i)^(?:episodio|ep\.?)\s*(\d{1,3})\s+s(\d{1,2})\b.*$", testo)
+    if match_es:
+        return (f"Stagione {int(match_es.group(2))} "
+                f"Episodio {int(match_es.group(1))}")
+    # "🌟Stagione 01🌟 Stagione 1 ep.4": stagione ripetuta decorata.
+    match_rep = re.match(
+        r"(?i)^stagione\s*\d{1,2}\W+stagione\s*(\d{1,2})\s*"
+        r"(?:ep\.?|episodio)\s*(\d{1,3})\b.*$", testo)
+    if match_rep:
+        return (f"Stagione {int(match_rep.group(1))} "
+                f"Episodio {int(match_rep.group(2))}")
+    # "Puntata ep 9" / "Stagione ep.9" / "Stagione 2 Stagione 2 ep.1".
+    match_gen = re.match(
+        r"(?i)^(?:puntata|stagione)(?:\s+\d{1,2})?\s+"
+        r"(?:stagione\s+(\d{1,2})\s+)?(?:ep\.?|episodio)\s*(\d{1,3})\b.*$",
+        testo)
+    if match_gen:
+        if match_gen.group(1):
+            return (f"Stagione {int(match_gen.group(1))} "
+                    f"Episodio {int(match_gen.group(2))}")
+        return f"Episodio {int(match_gen.group(2))}"
     # Pacchetti di episodi in un solo video: "Episodi 6, 7, 8 e 9",
     # "Episodi da 1 a 16", "Episodio 3,4,5 e 6", "7,8,9 e 10".
     if re.match(r"(?i)^episodi\s+(?:da\s+|dal\s+)?\d[\d,\s]*"
@@ -353,12 +395,23 @@ def etichetta_episodio(caption: str) -> str:
 _PATTERN_SERIE = (
     # 01x01 - Serie - Titolo episodio (numero davanti)
     (re.compile(r"^(\d{1,2})x(\d{1,3})\s*[-–—]\s*(.+?)\s*[-–—]\s*(.+)$", re.I), "davanti"),
+    # 06x11 - Vikings (numero davanti, solo nome serie)
+    (re.compile(r"^(\d{1,2})x(\d{1,3})\s*[-–—]\s*(.+)$", re.I), "davanti"),
     # S2E1 - Serie [- Titolo]
     (re.compile(r"^s(\d{1,2})e(\d{1,3})\s*[-–—]\s*(.+?)(?:\s*[-–—]\s*(.+))?$", re.I), "davanti"),
     # Serie stagione 1 Ep.1 [titolo] / Serie stagione 1 episodio 1
     (re.compile(r"^(.+?)\s+stagione\s+(\d{1,2})\s+(?:ep\.?|episodio|puntata)\s*(\d{1,3})(?:\s+(.+))?$", re.I), True),
-    # Serie 1x04 [titolo episodio] (anche "Serie 5 x 13 titolo")
-    (re.compile(r"^(.+?)\s+(\d{1,2})\s*[x×]\s*(\d{1,3})(?:\s+(.+))?$", re.I), True),
+    # Serie-2 STAGIONE EP-3 / Serie (stagione 9)ep.11 / Gotham stagione
+    # 3 ep.21-22 / Flor: Stagione 1 EP 4O (O al posto dello zero)
+    (re.compile(r"^(.+?)[\s\-–—(:]+(?:(\d{1,2})\s+stagione|stagione\s*(\d{1,2}))[)\s\-–—:]*(?:ep\.?|episodio|puntata)?[-\s]*([0-9O]{1,3})(?:\s*[-–—]\s*\d{1,3})?(?:[\s\-–—:(]+(.+))?$", re.I), "stagione_ep"),
+    # Serie - S1: EP.29: Titolo episodio
+    (re.compile(r"^(.+?)\s*[-–—]\s*s(\d{1,2})\s*:\s*(?:ep\.?|episodio)\s*(\d{1,3})\s*[:\-–—]?\s*(.+)?$", re.I), True),
+    # Serie Episodio 1x01Titolo (numero NxNN dopo "Episodio")
+    (re.compile(r"^(.+?)\s+(?:episodio|ep\.?)\s*(\d{1,2})\s*[x×]\s*(\d{1,3})\s*(.+)?$", re.I), True),
+    # Serie 1x04 [titolo] anche "Van Helsing.5x01", "Serie -1×14
+    # titolo", "Gli Snorky 1x02b titolo", "SLASHER 1x03: titolo",
+    # "Nino 1x12Titolo", serie numeriche "24 1x15" / "11.22.63 1x04"
+    (re.compile(r"^(.+?)[\s.\-–—:]+(\d{1,2})\s*[x×]\s*(\d{1,3})[a-z]?(?:\s*[-–—:]\s*|\s+)?(.+)?$", re.I), True),
     # Serie S01E04 [titolo]
     (re.compile(r"^(.+?)\s+s(\d{1,2})\s*e(\d{1,3})(?:\s*[-–—]\s*|\s+)?(.+)?$", re.I), True),
     # Serie [Stagione N] 1. Titolo episodio
@@ -367,8 +420,17 @@ _PATTERN_SERIE = (
     (re.compile(r"^(.+?)\s+(?:episodio|ep\.?)\s*(\d{1,3})\s+s(\d{1,2})\b.*$", re.I), "episodio_s"),
     # Serie Episodi 6, 7, 8 e 9 / Episodi da 1 a 16 (pacchetto)
     (re.compile(r"^(.+?)\s+episodi\s+((?:da\s+|dal\s+)?\d.*)$", re.I), "bundle"),
+    # Serie (episodio 4) / Serie 5 Episodio Sub Ita
+    (re.compile(r"^(.+?)\s*\(\s*(?:episodio|ep\.?)\s*(\d{1,3})\s*\)\s*(.+)?$", re.I), None),
+    (re.compile(r"^(.+?)\s+(\d{1,3})\s+(?:episodio|puntata)\b\s*(.+)?$", re.I), None),
     # Serie Episodio 4 [titolo] (stagione ignota: 0)
-    (re.compile(r"^(.+?)\s+(?:episodio|ep\.?|puntata|lesson|lezione)\s*(\d{1,3})(?:\s+(.+))?$", re.I), None),
+    (re.compile(r"^(.+?)\s+(?:episodio|ep\.?|puntata|lesson|lezione)\s*(\d{1,3})\.?\s*(?:\s+(.+))?$", re.I), None),
+    # Titolo lungo (STAGIONE 1 EP.1) in coda
+    (re.compile(r"^(.+?)\s*\(\s*stagione\s*(\d{1,2})\s*(?:ep\.?|episodio)\s*(\d{1,3})\s*\)\s*$", re.I), True),
+    # The Ancient Magus' bride1x13 (serie attaccata al numero)
+    (re.compile(r"^(.+?[a-zà-ÿ])(\d{1,2})\s*[x×]\s*(\d{1,3})(?:\s+(.+))?$", re.I), True),
+    # devilman 1 puntata / Serie -21 puntata
+    (re.compile(r"^(.+?)[\s\-–—]+(\d{1,3})\s+puntata\b\s*(.+)?$", re.I), None),
     # Serie 42 (numero finale: telenovele/anime lunghi; il gruppo
     # richiede almeno 5 episodi, vedi gruppi_serie)
     (re.compile(r"^(.+?)\s+(\d{1,3})$", re.I), "finale"),
@@ -378,6 +440,7 @@ _PATTERN_SERIE = (
 def analizza_episodio(frase: str):
     """(serie, stagione, numero, etichetta) o None se non è un episodio."""
     testo = re.sub(r"\s+", " ", (frase or "")).strip(" ⭐️*")
+    testo = re.sub(r"^[^\wÀ-ÿ]+", "", testo).strip()
     if not testo:
         return None
     for pattern, con_stagione in _PATTERN_SERIE:
@@ -387,18 +450,25 @@ def analizza_episodio(frase: str):
         if con_stagione == "davanti":
             stagione, numero = int(match.group(1)), int(match.group(2))
             serie = match.group(3).strip(" -–—|")
-            resto = (match.group(4) or "").strip(" -–—|")
-            if not serie or not any(c.isalpha() for c in serie):
+            resto = ((match.group(4) if len(match.groups()) >= 4 else "")
+                     or "").strip(" -–—|")
+            if not serie or not any(c.isalnum() for c in serie):
                 continue
             etichetta = f"{stagione}x{numero:02d}" + (f" {resto}" if resto else "")
             return serie, stagione, numero, etichetta[:120]
         serie = match.group(1).strip(" -–—|")
-        if not serie or not any(c.isalpha() for c in serie):
+        if not serie or not any(c.isalnum() for c in serie):
             continue
+        if con_stagione == "stagione_ep":
+            stagione = int(match.group(2) or match.group(3))
+            numero = int(match.group(4).replace("O", "0").replace("o", "0"))
+            resto = (match.group(5) or "").strip(" -–—|()")
+            etichetta = f"{stagione}x{numero:02d}" + (f" {resto}" if resto else "")
+            return serie, stagione, numero, etichetta[:120]
         if con_stagione is True:
-            stagione, numero, resto = (int(match.group(2)),
-                                       int(match.group(3)),
-                                       match.group(4) or "")
+            stagione, numero, resto = (
+                int(match.group(2)), int(match.group(3)),
+                (match.group(4) if len(match.groups()) >= 4 else "") or "")
             etichetta = f"{stagione}x{numero:02d}" + (f" {resto}" if resto else "")
         elif con_stagione is False:
             stagione = int(match.group(2)) if match.group(2) else 1
@@ -437,6 +507,7 @@ def nome_serie_canonico(serie: str, stagione: int):
     nome = re.sub(r"^[^\wÀ-ÿ]+", "", nome).strip()
     nome = re.sub(r"(?i)^titolo:\s*", "", nome).strip()
     nome = re.sub(r"[^\wÀ-ÿ\)]+$", "", nome).strip()
+    nome = re.sub(r"[^\wÀ-ÿ\s\(\)'’.-]", "", nome).strip()
     if re.fullmatch(r"(?i)(stagione|serie|episodio|puntata|season)\s*\d*", nome):
         return None
     # "PJ Masks (2016) Stagione 1" / "Heidi - Stagione 01 Episodi 39":
