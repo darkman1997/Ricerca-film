@@ -645,6 +645,22 @@ class TestEpisodiAnime(Base):
             data=T0 + 1, frase_pronta=True)
         self.assertEqual(self.frasi(),
                          ["Superdog Black (1977) Stagione 1 23 e 24"])
+        for unico, vecchio, nuovo in (
+                ("sd25", "23 e 24 25",
+                 "Superdog Black (1977) Stagione 1 25"),
+                ("su9", "8. 9. Vergogna",
+                 "Suits (2018) Stagione 7 9. Vergogna"),
+                ("sl19", "17,5 19",
+                 "Slime (2021) Stagione 3 19")):
+            self.archivio.salva_video(
+                file_id="f", file_unique_id=unico, descrizione=vecchio,
+                gruppo_id=GRUPPO, message_id=2, media_group_id=None,
+                data=T0, frase_pronta=True)
+            self.archivio.salva_video(
+                file_id="f", file_unique_id=unico, descrizione=nuovo,
+                gruppo_id=GRUPPO, message_id=2, media_group_id=None,
+                data=T0 + 1, frase_pronta=True)
+            self.assertIn(nuovo, self.frasi())
 
     def test_titolo_corrente_persistito(self):
         with tempfile.TemporaryDirectory() as cartella:

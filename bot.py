@@ -764,8 +764,9 @@ class Archivio:
                 # "9. Vergogna"): se il reinoltro con scheda porta
                 # la stessa coda con la serie giusta davanti, vince
                 # anche se il vecchio titolo aveva una serie sbagliata.
-                coda = re.search(r"(\d[\d\s.,e]*\d|\d+\.\s+\S.*)$",
-                                 esistente)
+                coda = re.search(
+                    r"(\d{1,3}\.\s+[A-Za-zÀ-ÿ].*"
+                    r"|\d{1,3}(?:\s+e\s+\d{1,3})?)$", esistente)
                 povero = (not esistente
                           or re.fullmatch(r"\d{1,3}\.?", esistente)
                           or etichetta_episodio(esistente)
