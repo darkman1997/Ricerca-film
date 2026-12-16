@@ -558,9 +558,17 @@ class TestEpisodiAnime(Base):
         self.assertEqual(self.frasi(), [f"{TITOLO_ICEBLADE} 1x01", "1x02"])
 
     def test_formati_episodio_e_caption_vera(self):
-        for caption in ("1x01", "S01E02", "Ep. 3", "Episodio 3",
+        for caption in ("1x01", "Ep. 3", "Episodio 3",
                         "puntata 3", "03"):
             self.assertEqual(etichetta_episodio(caption), caption)
+        # Formati S/E normalizzati, serie dalla scheda precedente.
+        self.assertEqual(etichetta_episodio("S01E02"), "1x02")
+        self.assertEqual(etichetta_episodio("S01 E08"), "1x08")
+        self.assertEqual(
+            etichetta_episodio("⭐️S4 E5 — PREVEDERE IL FUTURO⭐️"),
+            "4x05 PREVEDERE IL FUTURO")
+        self.assertEqual(etichetta_episodio("S05E10 inglese"),
+                         "5x10 inglese")
         for caption in ("Blue Cave (2024)", ""):
             self.assertEqual(etichetta_episodio(caption), "")
         # "1x01 titolo" e "5 x 13 titolo": etichetta + titolo episodio,

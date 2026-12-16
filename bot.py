@@ -260,7 +260,18 @@ def etichetta_episodio(caption: str) -> str:
     righe = [r.strip() for r in (caption or "").splitlines() if r.strip()]
     if not righe:
         return ""
-    testo = re.sub(r"\s+", " ", righe[0]).strip(" -–—|")
+    testo = re.sub(r"\s+", " ", righe[0]).strip(" -–—|⭐️*")
+    # "S4 E5 — titolo" / "S05E10 inglese" / "S01 E08": etichetta
+    # stagione-episodio, la serie la dà la scheda precedente.
+    match_se = re.match(
+        r"(?i)^s(\d{1,2})\s*e(\d{1,3})(?:\s*[-–—:]\s*|\s+)?(\S.*)?$",
+        testo)
+    if match_se:
+        etichetta = f"{int(match_se.group(1))}x{int(match_se.group(2)):02d}"
+        resto = (match_se.group(3) or "").strip(" -–—|⭐️*")
+        if resto:
+            etichetta += f" {resto}"
+        return etichetta[:200]
     # "5 x 13 il diamante del giorno" / "5×13 titolo": etichetta con
     # spazi intorno alla x, la serie la dà la scheda precedente.
     match_x = re.match(r"^(\d{1,2})\s*[x×]\s*(\d{1,3})(?:\s+(\S.*))?$",
@@ -349,7 +360,7 @@ _PATTERN_SERIE = (
     # Serie 1x04 [titolo episodio] (anche "Serie 5 x 13 titolo")
     (re.compile(r"^(.+?)\s+(\d{1,2})\s*[x×]\s*(\d{1,3})(?:\s+(.+))?$", re.I), True),
     # Serie S01E04 [titolo]
-    (re.compile(r"^(.+?)\s+s(\d{1,2})e(\d{1,3})(?:\s+(.+))?$", re.I), True),
+    (re.compile(r"^(.+?)\s+s(\d{1,2})\s*e(\d{1,3})(?:\s*[-–—]\s*|\s+)?(.+)?$", re.I), True),
     # Serie [Stagione N] 1. Titolo episodio
     (re.compile(r"^(.+?)(?:\s+stagione\s+(\d{1,2}))?\s+(\d{1,3})\.\s+(.+)$", re.I), False),
     # Serie Episodio 1 S2 [(Episodio 25)]
@@ -366,7 +377,7 @@ _PATTERN_SERIE = (
 
 def analizza_episodio(frase: str):
     """(serie, stagione, numero, etichetta) o None se non è un episodio."""
-    testo = re.sub(r"\s+", " ", (frase or "")).strip()
+    testo = re.sub(r"\s+", " ", (frase or "")).strip(" ⭐️*")
     if not testo:
         return None
     for pattern, con_stagione in _PATTERN_SERIE:
