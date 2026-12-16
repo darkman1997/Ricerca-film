@@ -1238,8 +1238,12 @@ class Bot:
         """
         gruppi = self.archivio.gruppi_serie()
         per_video = {r["id"]: g for g in gruppi for _, _, r in g["episodi"]}
-        voci, visti_gruppi = [], set()
+        voci, visti_gruppi, titoli_visti = [], set(), set()
         for riga in righe:
+            chiave = normalizza(riga.get("prima_frase", ""))
+            if chiave and chiave in titoli_visti:
+                continue
+            titoli_visti.add(chiave)
             gruppo = per_video.get(riga["id"])
             if gruppo:
                 if gruppo["id"] in visti_gruppi:
@@ -1330,7 +1334,15 @@ class Bot:
         # dentro ci sono tutti gli episodi in ordine.
         gruppi = self.archivio.gruppi_serie(risultati)
         in_gruppo = {r["id"] for g in gruppi for _, _, r in g["episodi"]}
-        singoli = [r for r in risultati if r["id"] not in in_gruppo][:10]
+        singoli, titoli_visti = [], set()
+        for r in risultati:
+            chiave = normalizza(r.get("prima_frase", ""))
+            if r["id"] in in_gruppo or chiave in titoli_visti:
+                continue
+            titoli_visti.add(chiave)
+            singoli.append(r)
+            if len(singoli) >= 10:
+                break
         if not gruppi and len(singoli) == 1:
             self._manda_video(chat_id, singoli[0], utente_id)
             return
