@@ -379,6 +379,9 @@ def etichetta_episodio(caption: str) -> str:
         r"(?i)^(?:serie|stagione|season)\s*(\d{1,2})\s+"
         r"(?:sub\s*ita\s+)?(?:ep\.?|episodio|puntata|wp\.?)\s*(\d{1,3})?\b\s*(\S.*)?$",
         testo)
+    if match_gen2 and not match_gen2.group(2):
+        # "Stagione 1 episodio.": numero assente nella caption.
+        return f"Stagione {int(match_gen2.group(1))} Episodio"
     if match_gen2 and match_gen2.group(2):
         etichetta = (f"Stagione {int(match_gen2.group(1))} "
                      f"Episodio {int(match_gen2.group(2))}")
