@@ -661,6 +661,8 @@ class TestEpisodiAnime(Base):
                 gruppo_id=GRUPPO, message_id=2, media_group_id=None,
                 data=T0 + 1, frase_pronta=True)
             self.assertIn(nuovo, self.frasi())
+        self.assertEqual(etichetta_episodio("9. Vergogna"),
+                         "9. Vergogna")
 
     def test_titolo_corrente_persistito(self):
         with tempfile.TemporaryDirectory() as cartella:

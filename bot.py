@@ -314,6 +314,9 @@ def etichetta_episodio(caption: str) -> str:
     # "8." da solo e speciali decimali "17,5" / "7.5".
     if re.match(r"^\d{1,3}\.$", testo):
         return testo
+    # "9. Vergogna": numero puntato + titolo episodio, serie dalla scheda.
+    if re.match(r"^\d{1,3}\.\s+\S.*$", testo):
+        return testo
     if re.match(r"^\d{1,3}[.,]\d{1,2}$", testo):
         return testo
     for pattern in _PATTERN_EPISODIO:
