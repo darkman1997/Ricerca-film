@@ -770,8 +770,72 @@ class TestCartelle(Base):
         }})
         messaggio = [p for m, p in self.chiamate if m == "sendMessage"][0]
         self.assertIn("Serie tv", messaggio["text"])
-        self.assertEqual(
-            len(messaggio["reply_markup"]["inline_keyboard"]), 2)
+        # 2 titoli + tasto Indietro verso le cartelle.
+        pulsanti = messaggio["reply_markup"]["inline_keyboard"]
+        self.assertEqual(len(pulsanti), 3)
+        self.assertEqual(pulsanti[-1][0]["text"], "⬅️ Indietro")
+        self.assertEqual(pulsanti[-1][0]["callback_data"], "menu:cartelle")
+
+    def test_cartella_sfoglia_pagine_avanti_indietro(self):
+        self.bot.gestisci_update(self.topic(10, "Film"))
+        for i in range(25):
+            self.bot.gestisci_update(msg_video(
+                caption=f"Film numero {i} (2020).", unique=f"f{i}",
+                thread=10, data=T0 + i))
+        cartella_id = self.archivio.id_cartella("Film")
+        def apri(pagina):
+            self.chiamate.clear()
+            self.bot.gestisci_update({"callback_query": {
+                "id": f"cb-p{pagina}", "from": {"id": UTENTE},
+                "data": f"cartella:{cartella_id}:{pagina}",
+                "message": {"chat": {"id": UTENTE, "type": "private"}},
+            }})
+            messaggio = [p for m, p in self.chiamate
+                         if m == "sendMessage"][0]
+            return [b for riga in messaggio["reply_markup"]
+                    ["inline_keyboard"] for b in riga]
+        pulsanti = apri(0)
+        testi = [b["text"] for b in pulsanti]
+        self.assertIn("Avanti ▶️", testi)
+        self.assertIn("Pagina 1/3", testi)
+        self.assertNotIn("◀️ Indietro", testi)
+        pulsanti = apri(2)
+        testi = [b["text"] for b in pulsanti]
+        self.assertIn("Pagina 3/3", testi)
+        self.assertIn("◀️ Indietro", testi)
+        self.assertNotIn("Avanti ▶️", testi)
+        self.assertEqual(testi[-1], "⬅️ Indietro")
+
+    def test_preferiti_aggiungi_lista_rimuovi(self):
+        self.bot.gestisci_update(self.topic(10, "Film"))
+        self.bot.gestisci_update(msg_video(caption="Dune (2021).",
+                                           unique="d1", thread=10, data=T0))
+        self.chiamate.clear()
+        self.privato("/cerca dune")
+        video = [p for m, p in self.chiamate if m == "sendVideo"][0]
+        testi = [b[0]["text"] for b in video["reply_markup"]["inline_keyboard"]]
+        self.assertIn("⭐ Aggiungi ai preferiti", testi)
+        self.assertTrue(any(t.startswith("⬅️ Indietro") for t in testi))
+        video_id = self.archivio.video[0]["id"]
+        self.bot.gestisci_update({"callback_query": {
+            "id": "cb-pref", "from": {"id": UTENTE},
+            "data": f"pref:{video_id}",
+            "message": {"chat": {"id": UTENTE, "type": "private"}},
+        }})
+        self.assertTrue(self.archivio.nei_preferiti(UTENTE, video_id))
+        self.chiamate.clear()
+        self.privato("/preferiti")
+        messaggio = [p for m, p in self.chiamate if m == "sendMessage"][0]
+        testi = [b[0]["text"] for b in messaggio["reply_markup"]["inline_keyboard"]]
+        self.assertTrue(any("Dune" in t for t in testi))
+        self.assertEqual(testi[-1], "⬅️ Indietro")
+        # Secondo tocco: rimuove.
+        self.bot.gestisci_update({"callback_query": {
+            "id": "cb-pref2", "from": {"id": UTENTE},
+            "data": f"pref:{video_id}",
+            "message": {"chat": {"id": UTENTE, "type": "private"}},
+        }})
+        self.assertFalse(self.archivio.nei_preferiti(UTENTE, video_id))
 
     def test_ricerca_mostra_cartella_e_filtro(self):
         self.bot.gestisci_update(self.topic(20, "Film natalizi"))
@@ -853,7 +917,8 @@ class TestSerieStagioni(Base):
         testi = [b[0]["text"] for b in messaggio["reply_markup"]["inline_keyboard"]]
         self.assertEqual(testi, ["▶️ 1. Chuck vs. episodio 1",
                                  "2. Chuck vs. episodio 2",
-                                 "3. Chuck vs. episodio 3"])
+                                 "3. Chuck vs. episodio 3",
+                                 "⬅️ Indietro"])
 
     def test_serie_1x04_raggruppata(self):
         for i in (1, 2, 3, 4):

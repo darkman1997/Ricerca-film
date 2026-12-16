@@ -22,6 +22,7 @@ COMANDI = [
     {"command": "cartelle", "description": "Sfoglia i video per cartella (topic)"},
     {"command": "serie", "description": "Cartelle delle serie, per stagione"},
     {"command": "continua", "description": "Riprendi le serie che stai guardando"},
+    {"command": "preferiti", "description": "I tuoi film salvati da guardare dopo"},
     {"command": "ultimi", "description": "Mostra gli ultimi video indicizzati"},
     {"command": "quanti", "description": "Quanti video ci sono in archivio"},
     {"command": "aiuto", "description": "Mostra l'aiuto"},
@@ -479,6 +480,8 @@ class Archivio:
         self.cartelle_import: dict[str, dict] = {}
         # Episodi visti per utente: user_id -> [video_id, ...]
         self.visti: dict[str, list[int]] = {}
+        # Preferiti da guardare dopo, per utente: user_id -> [video_id]
+        self.preferiti: dict[str, list[int]] = {}
         self.meta: dict[str, str] = {}
         self._prossimo_id = 1
         self._sporco = False
@@ -491,6 +494,7 @@ class Archivio:
             self.cartelle_nomi = dati.get("cartelle_nomi", {})
             self.cartelle_import = dati.get("cartelle_import", {})
             self.visti = dati.get("visti", {})
+            self.preferiti = dati.get("preferiti", {})
             self.meta = dati.get("meta", {})
             self._prossimo_id = dati.get("prossimo_id", len(self.video) + 1)
             self._ripulisci_descrizioni_intere()
@@ -536,6 +540,7 @@ class Archivio:
             "cartelle_nomi": self.cartelle_nomi,
             "cartelle_import": self.cartelle_import,
             "visti": self.visti,
+            "preferiti": self.preferiti,
             "meta": self.meta,
             "prossimo_id": self._prossimo_id,
         }
@@ -708,6 +713,26 @@ class Archivio:
         elif not visto and video_id in elenco:
             elenco.remove(video_id)
             self._segna()
+
+    # -- preferiti ---------------------------------------------------------
+    def nei_preferiti(self, utente_id, video_id: int) -> bool:
+        return video_id in self.preferiti.get(str(utente_id), [])
+
+    def imposta_preferito(self, utente_id, video_id: int) -> bool:
+        """Aggiunge/rimuove dai preferiti; ritorna True se ora c'è."""
+        elenco = self.preferiti.setdefault(str(utente_id), [])
+        if video_id in elenco:
+            elenco.remove(video_id)
+            self._segna()
+            return False
+        elenco.append(video_id)
+        self._segna()
+        return True
+
+    def preferiti_di(self, utente_id) -> list[dict]:
+        righe = [self.per_id(i) for i in
+                 reversed(self.preferiti.get(str(utente_id), []))]
+        return [r for r in righe if r]
 
     def ha_visto(self, utente_id, video_id: int) -> bool:
         return video_id in self.visti.get(str(utente_id), [])
@@ -1014,6 +1039,23 @@ class Bot:
             parametri["reply_markup"] = {"inline_keyboard": pulsanti}
         return self.invia("sendMessage", parametri)
 
+    def _pulsante_preferito(self, riga, utente_id):
+        dentro = (utente_id is not None
+                  and self.archivio.nei_preferiti(utente_id, riga["id"]))
+        return {"text": ("⭐ Nei preferiti — tocca per rimuovere" if dentro
+                         else "⭐ Aggiungi ai preferiti"),
+                "callback_data": f"pref:{riga['id']}"}
+
+    def _pulsante_indietro(self, riga=None):
+        # Da un film si torna alla sua cartella; senza cartella, al menu.
+        if riga is not None:
+            categoria = self.archivio.categoria_video(riga)
+            if categoria != SENZA_CARTELLA:
+                return {"text": f"⬅️ Indietro ({categoria})"[:60],
+                        "callback_data":
+                        f"cartella:{self.archivio.id_cartella(categoria)}"}
+        return {"text": "⬅️ Indietro", "callback_data": "menu:home"}
+
     def _manda_video(self, chat_id, riga, utente_id=None):
         caption = riga["prima_frase"] or "Video senza descrizione"
         categoria = self.archivio.categoria_video(riga)
@@ -1024,33 +1066,31 @@ class Bot:
             "video": riga["file_id"],
             "caption": caption,
         }
+        pulsanti = []
         if utente_id is not None and analizza_episodio(riga.get("prima_frase", "")):
             # Aprirlo = vederlo: segna visto, con pulsante per correggere.
             self.archivio.segna_visto(utente_id, riga["id"], True)
-            pulsanti = [[{
+            pulsanti.append([{
                 "text": "✅ Visto — tocca per segnare non visto",
                 "callback_data": f"nonvisto:{riga['id']}",
-            }]]
+            }])
             prossimo = self.archivio.prossimo_episodio(riga)
             if prossimo:
                 pulsanti.append([{
                     "text": "⏭️ Prossimo episodio",
                     "callback_data": f"video:{prossimo['id']}",
                 }])
-            if riga.get("locandina") or riga.get("trama"):
-                pulsanti.append([{
-                    "text": "ℹ️ Scheda film",
-                    "callback_data": f"scheda:{riga['id']}",
-                }])
-            parametri["reply_markup"] = {"inline_keyboard": pulsanti}
-        elif riga.get("locandina") or riga.get("trama"):
-            parametri["reply_markup"] = {"inline_keyboard": [[{
+        pulsanti.append([self._pulsante_preferito(riga, utente_id)])
+        if riga.get("locandina") or riga.get("trama"):
+            pulsanti.append([{
                 "text": "ℹ️ Scheda film",
                 "callback_data": f"scheda:{riga['id']}",
-            }]]}
+            }])
+        pulsanti.append([self._pulsante_indietro(riga)])
+        parametri["reply_markup"] = {"inline_keyboard": pulsanti}
         return self.invia("sendVideo", parametri)
 
-    def _manda_scheda(self, chat_id, riga):
+    def _manda_scheda(self, chat_id, riga, utente_id=None):
         titolo = riga.get("prima_frase") or "Senza titolo"
         categoria = self.archivio.categoria_video(riga)
         testo = f"🎬 {titolo}"
@@ -1061,7 +1101,9 @@ class Bot:
         if riga.get("trama"):
             testo += f"\n\n{riga['trama']}"
         pulsanti = [[{"text": "▶️ Guarda",
-                      "callback_data": f"video:{riga['id']}"}]]
+                      "callback_data": f"video:{riga['id']}"}],
+                    [self._pulsante_preferito(riga, utente_id)],
+                    [self._pulsante_indietro(riga)]]
         if riga.get("locandina"):
             return self.invia("sendPhoto", {
                 "chat_id": chat_id, "photo": riga["locandina"],
@@ -1078,6 +1120,7 @@ class Bot:
              {"text": "▶️ Continua", "callback_data": "menu:continua"}],
             [{"text": "🆕 Ultimi aggiunti", "callback_data": "menu:ultimi"},
              {"text": "🎲 Film a caso", "callback_data": "menu:casuale"}],
+            [{"text": "⭐ Preferiti", "callback_data": "menu:preferiti"}],
         ]
         self._messaggio(
             chat_id,
@@ -1097,28 +1140,51 @@ class Bot:
                     f" — 📁 {self.archivio.categoria_video(riga)}")
         self._messaggio(chat_id, "\n".join(righe_testo), pulsanti)
 
-    def _lista_raggruppata(self, chat_id, righe, titolo, limite=10):
-        """Ultimi titoli: gli episodi di una serie in un'unica cartella."""
+    def _lista_raggruppata(self, chat_id, righe, titolo, limite=10,
+                          indietro=None, pagina=0, prefisso_pagina=None):
+        """Ultimi titoli: gli episodi di una serie in un'unica cartella.
+
+        Con prefisso_pagina (es. "cartella:3") sfoglia il catalogo a
+        pagine da `limite`, con tasti Avanti/Indietro pagina.
+        """
         gruppi = self.archivio.gruppi_serie()
         per_video = {r["id"]: g for g in gruppi for _, _, r in g["episodi"]}
-        pulsanti, visti_gruppi = [], set()
+        voci, visti_gruppi = [], set()
         for riga in righe:
-            if len(pulsanti) >= limite:
-                break
             gruppo = per_video.get(riga["id"])
             if gruppo:
                 if gruppo["id"] in visti_gruppi:
                     continue
                 visti_gruppi.add(gruppo["id"])
-                pulsanti.append([{
+                voci.append([{
                     "text": f"📁 {gruppo['nome']} ({len(gruppo['episodi'])} episodi)"[:60],
                     "callback_data": f"serie:{gruppo['id']}",
                 }])
             else:
-                pulsanti.append([{
+                voci.append([{
                     "text": f"{riga['prima_frase'] or 'Senza descrizione'}"[:60],
                     "callback_data": f"video:{riga['id']}",
                 }])
+        pagine = max(1, -(-len(voci) // limite))
+        pagina = min(max(pagina, 0), pagine - 1)
+        pulsanti = voci[pagina * limite:(pagina + 1) * limite]
+        if prefisso_pagina and pagine > 1:
+            navigazione = []
+            if pagina > 0:
+                navigazione.append({
+                    "text": "◀️ Indietro",
+                    "callback_data": f"{prefisso_pagina}:{pagina - 1}"})
+            navigazione.append({
+                "text": f"Pagina {pagina + 1}/{pagine}",
+                "callback_data": f"{prefisso_pagina}:{pagina}"})
+            if pagina < pagine - 1:
+                navigazione.append({
+                    "text": "Avanti ▶️",
+                    "callback_data": f"{prefisso_pagina}:{pagina + 1}"})
+            pulsanti.append(navigazione)
+        if indietro:
+            pulsanti.append([{"text": "⬅️ Indietro",
+                              "callback_data": indietro}])
         self._messaggio(chat_id, titolo, pulsanti)
 
     @staticmethod
@@ -1215,6 +1281,25 @@ class Bot:
                 "callback_data": f"video:{riga['id']}",
             }])
         self._messaggio(chat_id, "Continua da dove eri rimasto:", pulsanti)
+
+    def _mostra_preferiti(self, chat_id, utente_id):
+        righe = self.archivio.preferiti_di(utente_id)
+        if not righe:
+            self._messaggio(
+                chat_id,
+                "Nessun preferito ancora. Apri un film e tocca "
+                "«⭐ Aggiungi ai preferiti» per guardarlo dopo.",
+                [[{"text": "⬅️ Indietro", "callback_data": "menu:home"}]])
+            return
+        pulsanti = [[{
+            "text": f"⭐ {riga['prima_frase'] or 'Senza descrizione'}"[:60],
+            "callback_data": f"video:{riga['id']}",
+        }] for riga in righe[:30]]
+        pulsanti.append([{"text": "⬅️ Indietro",
+                          "callback_data": "menu:home"}])
+        self._messaggio(chat_id,
+                        f"⭐ I tuoi preferiti ({len(righe)}), da guardare dopo:",
+                        pulsanti)
 
     def _mostra_serie(self, chat_id, utente_id=None):
         gruppi = self.archivio.gruppi_serie()
@@ -1528,6 +1613,7 @@ class Bot:
                     "• /cartelle — sfoglia per cartella (Serie tv, Film natalizi…)\n"
                     "• /serie — cartelle delle serie per stagione (cerca Chuck e trovi le stagioni)\n"
                     "• /continua — riprendi le serie che stai guardando\n"
+                    "• /preferiti — film salvati da guardare dopo (⭐ sul film)\n"
                     "• /cerca Film natalizi: grinch — cerca solo in una cartella\n"
                     "• /ultimi — ultimi video indicizzati\n"
                     "• /quanti — quanti video in archivio\n\n"
@@ -1541,6 +1627,8 @@ class Bot:
                 self._mostra_serie(chat_id, utente_id)
             elif comando == "continua":
                 self._mostra_continua(chat_id, utente_id)
+            elif comando == "preferiti":
+                self._mostra_preferiti(chat_id, utente_id)
             elif comando == "ultimi":
                 righe = self.archivio.ultimi(200)
                 if righe:
@@ -1569,7 +1657,11 @@ class Bot:
             return
         if dati.startswith("menu:"):
             scelta = dati.split(":", 1)[1]
-            if scelta == "cerca":
+            if scelta == "home":
+                self._manda_menu(chat_id)
+            elif scelta == "preferiti":
+                self._mostra_preferiti(chat_id, mittente)
+            elif scelta == "cerca":
                 self._messaggio(chat_id, "🔍 Scrivi il titolo o qualche parola del film che cerchi.")
             elif scelta == "cartelle":
                 self._mostra_cartelle(chat_id)
@@ -1588,7 +1680,7 @@ class Bot:
                 film = [r for r in self.archivio.video
                         if not analizza_episodio(r.get("prima_frase", ""))]
                 if film:
-                    self._manda_scheda(chat_id, random.choice(film))
+                    self._manda_scheda(chat_id, random.choice(film), mittente)
                 else:
                     self._messaggio(chat_id, "Archivio vuoto.")
         elif dati.startswith("scheda:"):
@@ -1597,7 +1689,7 @@ class Bot:
             except ValueError:
                 riga = None
             if riga:
-                self._manda_scheda(chat_id, riga)
+                self._manda_scheda(chat_id, riga, mittente)
         elif dati.startswith("video:"):
             try:
                 riga = self.archivio.per_id(int(dati.split(":", 1)[1]))
@@ -1607,6 +1699,17 @@ class Bot:
                 self._manda_video(chat_id, riga, mittente)
             else:
                 self._messaggio(chat_id, "Questo video non è più in archivio.")
+        elif dati.startswith("pref:"):
+            try:
+                video_id = int(dati.split(":", 1)[1])
+            except ValueError:
+                video_id = None
+            if video_id is not None and self.archivio.per_id(video_id):
+                dentro = self.archivio.imposta_preferito(mittente, video_id)
+                self._messaggio(
+                    chat_id,
+                    "⭐ Aggiunto ai preferiti: lo trovi in /preferiti."
+                    if dentro else "Rimosso dai preferiti.")
         elif dati.startswith("nonvisto:"):
             try:
                 video_id = int(dati.split(":", 1)[1])
@@ -1641,17 +1744,25 @@ class Bot:
                      + ". Tocca un episodio per riceverlo.")
             if len(gruppo["episodi"]) > 50:
                 testo += "\nMostro i primi 50: cerca il titolo dell'episodio per gli altri."
+            pulsanti.append([{"text": "⬅️ Indietro",
+                              "callback_data": "menu:serie"}])
             self._messaggio(chat_id, testo, pulsanti)
         elif dati.startswith("cartella:"):
+            parti = dati.split(":")
             try:
-                nome = self.archivio.nome_cartella_da_id(
-                    int(dati.split(":", 1)[1]))
-            except ValueError:
-                nome = ""
-            righe = self.archivio.per_cartella(nome, limite=200) if nome else []
+                cartella_id = int(parti[1])
+                nome = self.archivio.nome_cartella_da_id(cartella_id)
+                pagina = int(parti[2]) if len(parti) > 2 else 0
+            except (ValueError, IndexError):
+                nome, pagina = "", 0
+            righe = (self.archivio.per_cartella(nome, limite=100000)
+                     if nome else [])
             if righe:
-                self._lista_raggruppata(chat_id, righe,
-                            f"📁 {self._nome_cartella_mostrato(nome)} — ultimi titoli:")
+                self._lista_raggruppata(
+                    chat_id, righe,
+                    f"📁 {self._nome_cartella_mostrato(nome)} — sfoglia il catalogo:",
+                    indietro="menu:cartelle", pagina=pagina,
+                    prefisso_pagina=f"cartella:{cartella_id}")
             else:
                 self._messaggio(chat_id, "Questa cartella è vuota.")
 
