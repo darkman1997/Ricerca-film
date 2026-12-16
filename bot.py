@@ -589,7 +589,9 @@ def nome_serie_canonico(serie: str, stagione: int):
     # serie vera, niente cartella generica.
     if re.match(r"(?i)^(stagione|serie|episodio|puntata|season)\s*\d", nome):
         return None
-    if not any(c.isalpha() for c in nome):
+    if not any(c.isalpha() for c in nome) and not stagione:
+        # "¹07 108": nome solo numerico senza stagione, manca la serie.
+        # Ma "24 1x01" / "3% 1x01" sono serie vere col nome numerico.
         return None
     # "PJ Masks (2016) Stagione 1" / "Heidi - Stagione 01 Episodi 39":
     # la stagione va nel campo stagione, non nel nome (niente doppioni).
@@ -876,10 +878,11 @@ class Archivio:
                 and not re.search(r"(?i)(episodio|ep\.?|puntata|lesson|lezione)\s+\d+$",
                                   r.get("prima_frase", ""))
                 and not re.search(r"\d+\.\s", r.get("prima_frase", ""))
-                and not re.search(r"\d+x\d+", r.get("prima_frase", ""))
+                and not re.search(r"\d\s*[x×]\s*\d", r.get("prima_frase", ""))
                 for _, _, r in gruppo["episodi"])
             if solo_finale and not (
-                    len(numeri) >= 5 and max(numeri) <= len(numeri) + 5):
+                    len(numeri) >= 5 and (max(numeri) <= len(numeri) + 5
+                    or len(numeri) >= 20)):
                 continue
             gruppo["episodi"].sort(key=lambda e: (e[0], e[2]["data"], e[2]["id"]))
             risultato.append(gruppo)
@@ -932,10 +935,11 @@ class Archivio:
             and not re.search(r"(?i)(episodio|ep\.?|puntata|lesson|lezione)\s+\d+$",
                               r.get("prima_frase", ""))
             and not re.search(r"\d+\.\s", r.get("prima_frase", ""))
-            and not re.search(r"\d+x\d+", r.get("prima_frase", ""))
+            and not re.search(r"\d\s*[x×]\s*\d", r.get("prima_frase", ""))
             for _, _, r in episodi)
         if solo_finale and not (
-                len(numeri) >= 5 and max(numeri) <= len(numeri) + 5):
+                len(numeri) >= 5 and (max(numeri) <= len(numeri) + 5
+                    or len(numeri) >= 20)):
             return None
         return {"serie": serie, "stagione": stagione,
                 "nome": nome_cartella_serie(serie, stagione),
