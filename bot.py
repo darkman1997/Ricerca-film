@@ -1128,8 +1128,14 @@ class Bot:
                          else "⭐ Aggiungi ai preferiti"),
                 "callback_data": f"pref:{riga['id']}"}
 
-    def _pulsante_indietro(self, riga=None):
-        # Da un film si torna alla sua cartella; senza cartella, al menu.
+    def _pulsante_indietro(self, riga=None, origine=None):
+        # Da un film si torna alla cartella da cui è stato aperto,
+        # alla stessa pagina; senza origine, alla sua cartella o menu.
+        if origine:
+            cartella_id, pagina = origine
+            nome = self.archivio.nome_cartella_da_id(cartella_id)
+            return {"text": f"⬅️ Indietro ({nome})"[:60],
+                    "callback_data": f"cartella:{cartella_id}:{pagina}"}
         if riga is not None:
             categoria = self.archivio.categoria_video(riga)
             if categoria != SENZA_CARTELLA:
@@ -1138,7 +1144,7 @@ class Bot:
                         f"cartella:{self.archivio.id_cartella(categoria)}"}
         return {"text": "⬅️ Indietro", "callback_data": "menu:home"}
 
-    def _manda_video(self, chat_id, riga, utente_id=None):
+    def _manda_video(self, chat_id, riga, utente_id=None, origine=None):
         caption = riga["prima_frase"] or "Video senza descrizione"
         categoria = self.archivio.categoria_video(riga)
         if categoria != SENZA_CARTELLA:
@@ -1164,15 +1170,16 @@ class Bot:
                 }])
         pulsanti.append([self._pulsante_preferito(riga, utente_id)])
         if riga.get("locandina") or riga.get("trama"):
+            suffisso = f":{origine[0]}:{origine[1]}" if origine else ""
             pulsanti.append([{
                 "text": "ℹ️ Scheda film",
-                "callback_data": f"scheda:{riga['id']}",
+                "callback_data": f"scheda:{riga['id']}{suffisso}",
             }])
-        pulsanti.append([self._pulsante_indietro(riga)])
+        pulsanti.append([self._pulsante_indietro(riga, origine)])
         parametri["reply_markup"] = {"inline_keyboard": pulsanti}
         return self.invia("sendVideo", parametri)
 
-    def _manda_scheda(self, chat_id, riga, utente_id=None):
+    def _manda_scheda(self, chat_id, riga, utente_id=None, origine=None):
         titolo = riga.get("prima_frase") or "Senza titolo"
         categoria = self.archivio.categoria_video(riga)
         testo = f"🎬 {titolo}"
@@ -1182,10 +1189,11 @@ class Bot:
             testo += f"\nℹ️ {riga['info']}"
         if riga.get("trama"):
             testo += f"\n\n{riga['trama']}"
+        suffisso = f":{origine[0]}:{origine[1]}" if origine else ""
         pulsanti = [[{"text": "▶️ Guarda",
-                      "callback_data": f"video:{riga['id']}"}],
+                      "callback_data": f"video:{riga['id']}{suffisso}"}],
                     [self._pulsante_preferito(riga, utente_id)],
-                    [self._pulsante_indietro(riga)]]
+                    [self._pulsante_indietro(riga, origine)]]
         if riga.get("locandina"):
             return self.invia("sendPhoto", {
                 "chat_id": chat_id, "photo": riga["locandina"],
@@ -1248,7 +1256,16 @@ class Bot:
                 }])
         pagine = max(1, -(-len(voci) // limite))
         pagina = min(max(pagina, 0), pagine - 1)
-        pulsanti = voci[pagina * limite:(pagina + 1) * limite]
+        pulsanti = [list(riga) for riga in
+                    voci[pagina * limite:(pagina + 1) * limite]]
+        if prefisso_pagina and prefisso_pagina.startswith("cartella:"):
+            # Aprendo un film da questa pagina, Indietro torna qui.
+            cartella_id = prefisso_pagina.split(":", 1)[1]
+            for riga in pulsanti:
+                for pulsante in riga:
+                    if pulsante["callback_data"].startswith("video:"):
+                        pulsante["callback_data"] += (
+                            f":{cartella_id}:{pagina}")
         if prefisso_pagina and pagine > 1:
             navigazione = []
             if pagina > 0:
@@ -1756,20 +1773,19 @@ class Bot:
                     self._lista_raggruppata(chat_id, righe, "🆕 Ultimi video indicizzati:")
                 else:
                     self._messaggio(chat_id, "Archivio vuoto.")
-        elif dati.startswith("scheda:"):
+        elif dati.startswith(("scheda:", "video:")):
+            parti = dati.split(":")
             try:
-                riga = self.archivio.per_id(int(dati.split(":", 1)[1]))
+                riga = self.archivio.per_id(int(parti[1]))
+                origine = ((int(parti[2]), int(parti[3]))
+                           if len(parti) > 3 else None)
             except ValueError:
-                riga = None
-            if riga:
-                self._manda_scheda(chat_id, riga, mittente)
-        elif dati.startswith("video:"):
-            try:
-                riga = self.archivio.per_id(int(dati.split(":", 1)[1]))
-            except ValueError:
-                riga = None
-            if riga:
-                self._manda_video(chat_id, riga, mittente)
+                riga, origine = None, None
+            if dati.startswith("scheda:"):
+                if riga:
+                    self._manda_scheda(chat_id, riga, mittente, origine)
+            elif riga:
+                self._manda_video(chat_id, riga, mittente, origine)
             else:
                 self._messaggio(chat_id, "Questo video non è più in archivio.")
         elif dati.startswith("pref:"):

@@ -848,6 +848,20 @@ class TestCartelle(Base):
         self.assertIn("Avanti ▶️", testi)
         self.assertIn("Pagina 1/3", testi)
         self.assertNotIn("◀️ Indietro", testi)
+        # Film aperto da pagina 2: Indietro torna a pagina 2.
+        pulsanti = apri(1)
+        primo = next(b for b in pulsanti
+                     if b["callback_data"].startswith("video:"))
+        self.chiamate.clear()
+        self.bot.gestisci_update({"callback_query": {
+            "id": "cb-film", "from": {"id": UTENTE},
+            "data": primo["callback_data"],
+            "message": {"chat": {"id": UTENTE, "type": "private"}},
+        }})
+        video = [p for m, p in self.chiamate if m == "sendVideo"][0]
+        indietro = video["reply_markup"]["inline_keyboard"][-1][0]
+        self.assertEqual(indietro["callback_data"],
+                         f"cartella:{cartella_id}:1")
         pulsanti = apri(2)
         testi = [b["text"] for b in pulsanti]
         self.assertIn("Pagina 3/3", testi)
