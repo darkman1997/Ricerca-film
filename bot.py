@@ -1119,8 +1119,7 @@ class Bot:
             [{"text": "📺 Serie TV", "callback_data": "menu:serie"},
              {"text": "▶️ Continua", "callback_data": "menu:continua"}],
             [{"text": "🆕 Ultimi aggiunti", "callback_data": "menu:ultimi"},
-             {"text": "🎲 Film a caso", "callback_data": "menu:casuale"}],
-            [{"text": "⭐ Preferiti", "callback_data": "menu:preferiti"}],
+             {"text": "⭐ Preferiti", "callback_data": "menu:preferiti"}],
         ]
         self._messaggio(
             chat_id,
@@ -1673,14 +1672,6 @@ class Bot:
                 righe = self.archivio.ultimi(200)
                 if righe:
                     self._lista_raggruppata(chat_id, righe, "🆕 Ultimi video indicizzati:")
-                else:
-                    self._messaggio(chat_id, "Archivio vuoto.")
-            elif scelta == "casuale":
-                import random
-                film = [r for r in self.archivio.video
-                        if not analizza_episodio(r.get("prima_frase", ""))]
-                if film:
-                    self._manda_scheda(chat_id, random.choice(film), mittente)
                 else:
                     self._messaggio(chat_id, "Archivio vuoto.")
         elif dati.startswith("scheda:"):
