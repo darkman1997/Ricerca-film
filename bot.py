@@ -920,6 +920,21 @@ class Archivio:
                     or len(numeri) >= 20)):
                 continue
             gruppo["episodi"].sort(key=lambda e: (e[0], e[2]["data"], e[2]["id"]))
+            # Doppioni: lo stesso episodio caricato più volte nel gruppo
+            # (file diversi, stessa etichetta) si mostra una volta sola,
+            # preferendo la copia con copertina. Es. Alta infedeltà:
+            # 220 copie per 50 episodi veri.
+            unici: dict[tuple, tuple] = {}
+            ordine: list[tuple] = []
+            for episodio in gruppo["episodi"]:
+                chiave_ep = (episodio[0], normalizza(episodio[1]))
+                if chiave_ep not in unici:
+                    unici[chiave_ep] = episodio
+                    ordine.append(chiave_ep)
+                elif (episodio[2].get("locandina")
+                        and not unici[chiave_ep][2].get("locandina")):
+                    unici[chiave_ep] = episodio
+            gruppo["episodi"] = [unici[c] for c in ordine]
             risultato.append(gruppo)
         risultato.sort(key=lambda g: (normalizza(g["serie"]), g["stagione"]))
         if righe is None and minimo == 3:
@@ -2009,7 +2024,12 @@ class Bot:
                 self.archivio.segna_visto(mittente, video_id, False)
                 self._messaggio(chat_id, "↩️ Segnato come non visto.")
         elif dati.startswith("serie:"):
-            gruppo = self.archivio.gruppo_serie_da_id(dati.split(":", 1)[1])
+            parti_serie = dati.split(":")
+            gruppo = self.archivio.gruppo_serie_da_id(parti_serie[1])
+            try:
+                pagina_serie = max(0, int(parti_serie[2])) if len(parti_serie) > 2 else 0
+            except ValueError:
+                pagina_serie = 0
             if not gruppo:
                 self._messaggio(chat_id, "Questa serie non è più in archivio.")
                 return
@@ -2017,7 +2037,8 @@ class Bot:
                 (r["id"] for _, _, r in gruppo["episodi"]
                  if not self.archivio.ha_visto(mittente, r["id"])), None)
             pulsanti = []
-            for _, etichetta, riga in gruppo["episodi"][:50]:
+            inizio = pagina_serie * 50
+            for _, etichetta, riga in gruppo["episodi"][inizio:inizio + 50]:
                 if self.archivio.ha_visto(mittente, riga["id"]):
                     prefisso = "✅ "
                 elif riga["id"] == prossimo_id:
@@ -2032,8 +2053,19 @@ class Bot:
             testo = (f"📁 {gruppo['nome']} — {len(gruppo['episodi'])} episodi"
                      + (f", visti {visti}" if visti else "")
                      + ". Tocca un episodio per riceverlo.")
-            if len(gruppo["episodi"]) > 50:
-                testo += "\nMostro i primi 50: cerca il titolo dell'episodio per gli altri."
+            pagine = (len(gruppo["episodi"]) + 49) // 50
+            if pagine > 1:
+                testo += f"\nPagina {pagina_serie + 1} di {pagine}."
+                navigazione = []
+                if pagina_serie > 0:
+                    navigazione.append({
+                        "text": "⬅️ Episodi prima",
+                        "callback_data": f"serie:{gruppo['id']}:{pagina_serie - 1}"})
+                if pagina_serie + 1 < pagine:
+                    navigazione.append({
+                        "text": "Episodi dopo ➡️",
+                        "callback_data": f"serie:{gruppo['id']}:{pagina_serie + 1}"})
+                pulsanti.append(navigazione)
             pulsanti.append([{"text": "⬅️ Indietro",
                               "callback_data": "menu:serie"}])
             self._messaggio(chat_id, testo, pulsanti)
