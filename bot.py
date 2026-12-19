@@ -664,6 +664,15 @@ class Archivio:
         self.meta: dict[str, str] = {}
         self._prossimo_id = 1
         self._sporco = False
+        # Indici in memoria (mai salvati): con ~90.000 video le scansioni
+        # lineari a ogni ricerca/pulsante rendevano il bot lento.
+        self._per_id: dict[int, dict] = {}
+        self._per_unique: dict[str, dict] = {}
+        self._norm: dict[int, tuple[str, frozenset]] = {}
+        self._analisi: dict[int, tuple | None] = {}
+        self._serie_norm: dict[int, str] = {}
+        self._gruppi_cache: list[dict] | None = None
+        self._cartelle_cache: list[tuple[str, int]] | None = None
         if self.percorso and self.percorso.exists():
             dati = json.loads(self.percorso.read_text(encoding="utf-8"))
             self.video = dati.get("video", [])
@@ -677,6 +686,21 @@ class Archivio:
             self.meta = dati.get("meta", {})
             self._prossimo_id = dati.get("prossimo_id", len(self.video) + 1)
             self._ripulisci_descrizioni_intere()
+        for riga in self.video:
+            self._indicizza(riga)
+
+    def _indicizza(self, riga) -> None:
+        self._per_id[riga["id"]] = riga
+        if riga.get("file_unique_id"):
+            self._per_unique[riga["file_unique_id"]] = riga
+        frase_norm = normalizza(riga.get("prima_frase", ""))
+        self._norm[riga["id"]] = (frase_norm, frozenset(frase_norm.split()))
+        self._analisi.pop(riga["id"], None)
+        self._serie_norm.pop(riga["id"], None)
+
+    def _invalida_cache(self) -> None:
+        self._gruppi_cache = None
+        self._cartelle_cache = None
 
     def _ripulisci_descrizioni_intere(self) -> None:
         """Toglie trama/descrizione completa da uno stato salvato prima.
@@ -766,6 +790,7 @@ class Archivio:
         if thread_id is None or nome == SENZA_CARTELLA:
             return
         chiave = f"{chat_id}:{thread_id}"
+        self._cartelle_cache = None
         if self.nomi_topic.get(chiave) != nome:
             self.nomi_topic[chiave] = nome
             self._segna()
@@ -815,14 +840,17 @@ class Archivio:
 
     def cartelle(self) -> list[tuple[str, int]]:
         """(nome, quanti video) per cartella, più piene prima."""
+        if self._cartelle_cache is not None:
+            return self._cartelle_cache
         conteggi: dict[str, int] = {}
         for riga in self.video:
             nome = self.categoria_video(riga)
             if nome in CARTELLE_NASCOSTE:
                 continue
             conteggi[nome] = conteggi.get(nome, 0) + 1
-        return sorted(conteggi.items(),
-                      key=lambda x: (-x[1], normalizza(x[0])))
+        self._cartelle_cache = sorted(
+            conteggi.items(), key=lambda x: (-x[1], normalizza(x[0])))
+        return self._cartelle_cache
 
     def per_cartella(self, nome: str, limite: int = 10) -> list[dict]:
         righe = [r for r in self.video if self.categoria_video(r) == nome]
@@ -835,12 +863,19 @@ class Archivio:
         Solo gruppi con almeno `minimo` episodi (una serie vera, non
         un film col numero nel titolo). Episodi ordinati per numero.
         """
+        if righe is None and minimo == 3 and self._gruppi_cache is not None:
+            return self._gruppi_cache
         gruppi: dict[tuple, dict] = {}
         for riga in (self.video if righe is None else righe):
-            analisi = analizza_episodio(riga.get("prima_frase", ""))
+            if riga["id"] in self._analisi:
+                analisi = self._analisi[riga["id"]]
+            else:
+                analisi = analizza_episodio(riga.get("prima_frase", ""))
+                self._analisi[riga["id"]] = analisi
             if not analisi:
                 continue
             serie, stagione, numero, etichetta = analisi
+            self._serie_norm[riga["id"]] = normalizza(serie)
             canonico = nome_serie_canonico(serie, stagione)
             if not canonico:
                 continue
@@ -887,6 +922,8 @@ class Archivio:
             gruppo["episodi"].sort(key=lambda e: (e[0], e[2]["data"], e[2]["id"]))
             risultato.append(gruppo)
         risultato.sort(key=lambda g: (normalizza(g["serie"]), g["stagione"]))
+        if righe is None and minimo == 3:
+            self._gruppi_cache = risultato
         return risultato
 
     def gruppo_serie_da_id(self, serie_id: str):
@@ -904,46 +941,12 @@ class Archivio:
         if not canonico:
             return None
         serie, stagione = canonico
-        chiave = (normalizza(serie), stagione)
-        episodi = []
-        for altra in self.video:
-            a = analizza_episodio(altra.get("prima_frase", ""))
-            if not a:
-                continue
-            c = nome_serie_canonico(a[0], a[1])
-            if c and (normalizza(c[0]), c[1]) == chiave:
-                episodi.append((a[2], a[3], altra))
-        if not episodi:
-            return None
-        # Stesse regole di gruppi_serie: gruppo vero, non sequel film.
-        if len(episodi) < 3:
-            esplicito = all(
-                re.search(r"(?i)(\b\d{1,2}\s*[x×]\s*\d{1,3}\b"
-                          r"|\bs\d{1,2}\s*e\d{1,3}\b"
-                          r"|\b(?:episodio|ep\.?|puntata)[\s\-–—]*\d{1,3}\b"
-                          r"|-ep-\s*\d)",
-                          r.get("prima_frase", ""))
-                for _, _, r in episodi)
-            if not esplicito:
-                return None
-        numeri = [n for n, _, _ in episodi]
-        solo_finale = all(
-            re.search(r"\s\d{1,3}$", r.get("prima_frase", ""))
-            and not re.search(
-                r"(?i)\b(episodio|ep\.?|puntata|stagione|season)\b",
-                r.get("prima_frase", ""))
-            and not re.search(r"(?i)(episodio|ep\.?|puntata|lesson|lezione)\s+\d+$",
-                              r.get("prima_frase", ""))
-            and not re.search(r"\d+\.\s", r.get("prima_frase", ""))
-            and not re.search(r"\d\s*[x×]\s*\d", r.get("prima_frase", ""))
-            for _, _, r in episodi)
-        if solo_finale and not (
-                len(numeri) >= 5 and (max(numeri) <= len(numeri) + 5
-                    or len(numeri) >= 20)):
-            return None
-        return {"serie": serie, "stagione": stagione,
-                "nome": nome_cartella_serie(serie, stagione),
-                "id": id_serie(serie, stagione), "episodi": episodi}
+        chiave_id = id_serie(serie, stagione)
+        for gruppo in self.gruppi_serie():
+            if gruppo["id"] == chiave_id:
+                return {**gruppo, "serie": serie, "stagione": stagione,
+                        "nome": nome_cartella_serie(serie, stagione)}
+        return None
 
     # -- episodi visti ----------------------------------------------------
     def segna_visto(self, utente_id, video_id: int, visto=True) -> None:
@@ -1003,12 +1006,13 @@ class Archivio:
         if not analisi:
             return None
         serie, stagione, numero, _ = analisi
+        self.gruppi_serie()  # riempie la cache delle analisi
         candidati = []
         for altra in self.video:
             if altra["id"] == riga["id"]:
                 continue
-            a = analizza_episodio(altra.get("prima_frase", ""))
-            if a and normalizza(a[0]) == normalizza(serie):
+            a = self._analisi.get(altra["id"])
+            if a and self._serie_norm.get(altra["id"]) == normalizza(serie):
                 candidati.append((a[1], a[2], altra))
         candidati.sort(key=lambda x: (x[0], x[1]))
         for st, num, altra in candidati:
@@ -1030,8 +1034,9 @@ class Archivio:
         # "<titolo> 1x01"), non va ri-tagliata alla punteggiatura.
         frase = descrizione.strip()[:300] if frase_pronta else prima_frase(descrizione)
         categoria = self._categoria_pulita(categoria)
-        for riga in self.video:
-            if riga["file_unique_id"] == file_unique_id:
+        riga = self._per_unique.get(file_unique_id)
+        if riga is not None:
+            if True:
                 esistente = riga.get("prima_frase") or ""
                 # Aggiorna anche un titolo povero ("1.", "1x01" senza
                 # serie) quando il reinoltro porta quello completo.
@@ -1060,6 +1065,8 @@ class Archivio:
                                        in normalizza(frase)))))
                 if frase and povero and frase != esistente:
                     riga["prima_frase"] = frase
+                    self._indicizza(riga)
+                    self._invalida_cache()
                     self._segna()
                 # Sovrascrive: una scheda giusta reinoltrata deve poter
                 # correggere copertina/trama attaccate per errore.
@@ -1079,6 +1086,7 @@ class Archivio:
                     riga["categoria"] = categoria
                     if thread_id is not None:
                         riga["thread_id"] = thread_id
+                    self._cartelle_cache = None
                     self._segna()
                 return riga["id"], False
         riga = {
@@ -1098,6 +1106,8 @@ class Archivio:
         }
         self._prossimo_id += 1
         self.video.append(riga)
+        self._indicizza(riga)
+        self._invalida_cache()
         self._segna()
         return riga["id"], True
 
@@ -1112,7 +1122,7 @@ class Archivio:
             return 0
         agganciati = 0
         for riga in self.video:
-            frase = normalizza(riga.get("prima_frase", ""))
+            frase = self._norm.get(riga["id"], ("",))[0]
             if frase == chiave or frase.startswith(chiave + " "):
                 if locandina and riga.get("locandina") != locandina:
                     riga["locandina"] = locandina
@@ -1138,9 +1148,12 @@ class Archivio:
                     riga["prima_frase"] = (
                         descrizione.strip()[:300] if frase_pronta
                         else prima_frase(descrizione))
+                    self._indicizza(riga)
+                    self._invalida_cache()
                     self._segna()
                 if categoria and self.categoria_video(riga) == SENZA_CARTELLA:
                     riga["categoria"] = self._categoria_pulita(categoria)
+                    self._cartelle_cache = None
                     self._segna()
 
     def descrizione_album(self, gruppo_id, media_group_id) -> str:
@@ -1208,10 +1221,10 @@ class Archivio:
                 continue
             # Si cerca solo nella prima frase salvata (il titolo):
             # la trama non è in archivio e non è cercabile.
-            frase_norm = normalizza(riga.get("prima_frase", ""))
+            frase_norm, parole_frase = self._norm.get(
+                riga["id"], ("", frozenset()))
             if not frase_norm:
                 continue
-            parole_frase = set(frase_norm.split())
             # Ogni parola cercata deve stare all'inizio di una parola del
             # titolo: "gto" non deve trovare "Remington".
             if not all(any(pf.startswith(p) for pf in parole_frase)
@@ -1230,10 +1243,7 @@ class Archivio:
                       reverse=True)[:limite]
 
     def per_id(self, video_id: int):
-        for riga in self.video:
-            if riga["id"] == video_id:
-                return riga
-        return None
+        return self._per_id.get(video_id)
 
     def quanti(self) -> int:
         return len(self.video)
@@ -2058,6 +2068,10 @@ def esegui_sessione(bot, archivio, chiama_updates, *, secondi=None,
     """
     offset = int(archivio.get_meta("offset", "0") or 0)
     scadenza = None if secondi is None else orologio() + secondi
+    # stato.json pesa ~45 MB: riscriverlo a ogni giro di update blocca
+    # le risposte per circa un secondo. Salvataggio al massimo ogni
+    # 20 secondi durante la sessione, sempre alla fine.
+    ultimo_salvataggio = orologio()
     while True:
         if scadenza is not None:
             rimanenti = scadenza - orologio()
@@ -2080,7 +2094,9 @@ def esegui_sessione(bot, archivio, chiama_updates, *, secondi=None,
                 print(f"Errore su update {update.get('update_id')}: {errore}")
         if updates:
             archivio.set_meta("offset", str(offset))
-            archivio.salva()
+            if orologio() - ultimo_salvataggio >= 20:
+                archivio.salva()
+                ultimo_salvataggio = orologio()
     archivio.salva()
     return offset
 
