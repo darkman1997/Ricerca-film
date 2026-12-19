@@ -1,6 +1,6 @@
 name: Ricerca film
 
-# Sessioni concatenate come l'antidoppioni: ascolta ~7 minuti, salva lo
+# Sessioni concatenate come l'antidoppioni: ascolta ~30 minuti, salva lo
 # stato (stato.json) nella repo e rilancia subito il giro successivo.
 # Il cron ogni 5 minuti è la rete di sicurezza se la catena si interrompe;
 # la concurrency evita due sessioni insieme (offset/archivio si pesterebbero).
@@ -20,7 +20,7 @@ permissions:
 jobs:
   ascolta:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -38,7 +38,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           GRUPPI_CONSENTITI: ${{ vars.GRUPPI_CONSENTITI }}
           UTENTI_CONSENTITI: ${{ vars.UTENTI_CONSENTITI }}
-        run: python bot.py --sessione 420
+        run: python bot.py --sessione 1800
 
       - name: Salva lo stato
         if: always()
@@ -59,7 +59,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          sleep 20
+          sleep 5
           curl -s -o /dev/null -w 'next=%{http_code}\n' -X POST \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
