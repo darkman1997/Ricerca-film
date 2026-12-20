@@ -2104,6 +2104,7 @@ def esegui_sessione(bot, archivio, chiama_updates, *, secondi=None,
     # le risposte per circa un secondo. Salvataggio al massimo ogni
     # 20 secondi durante la sessione, sempre alla fine.
     ultimo_salvataggio = orologio()
+    print(f"Polling avviato, offset iniziale {offset}.", flush=True)
     while True:
         if scadenza is not None:
             rimanenti = scadenza - orologio()
@@ -2118,12 +2119,20 @@ def esegui_sessione(bot, archivio, chiama_updates, *, secondi=None,
             print(f"getUpdates: {errore}; riprovo tra 5 secondi")
             dormi(5 if scadenza is None else max(0, min(5, scadenza - orologio())))
             continue
+        if updates:
+            tipi = []
+            for u in updates:
+                m = u.get("message") or {}
+                tipi.append((m.get("chat") or {}).get("type")
+                            or ("callback" if u.get("callback_query") else "?"))
+            print(f"Ricevuti {len(updates)} update: {tipi}", flush=True)
         for update in updates:
             offset = max(offset, update["update_id"] + 1)
             try:
                 bot.gestisci_update(update)
             except Exception as errore:
-                print(f"Errore su update {update.get('update_id')}: {errore}")
+                print(f"Errore su update {update.get('update_id')}: {errore}",
+                      flush=True)
         if updates:
             archivio.set_meta("offset", str(offset))
             if orologio() - ultimo_salvataggio >= 20:
@@ -2157,10 +2166,22 @@ def main(argv=None):
     # Menu solo in privato e pulizia degli scope di gruppo: il menu
     # non deve bloccare l'avvio, gli errori sono già gestiti dentro.
     imposta_menu_comandi(lambda metodo, parametri: tg_chiamata(token, metodo, parametri))
+    # Diagnostica: se un webhook è impostato, getUpdates non riceve nulla.
+    try:
+        info = tg_chiamata(token, "getWebhookInfo", {})
+        print(f"Webhook: url={info.get('url') or '(nessuno)'} "
+              f"pending={info.get('pending_update_count')} "
+              f"ultimo_errore={info.get('last_error_message') or '-'}",
+              flush=True)
+        io_bot = tg_chiamata(token, "getMe", {})
+        print(f"Bot: @{io_bot.get('username')} id={io_bot.get('id')}",
+              flush=True)
+    except Exception as errore:
+        print(f"Diagnostica avvio fallita: {errore}", flush=True)
     if args.sessione:
-        print(f"Sessione di {args.sessione} secondi avviata.")
+        print(f"Sessione di {args.sessione} secondi avviata.", flush=True)
     else:
-        print("Bot avviato. Ctrl+C per fermarlo.")
+        print("Bot avviato. Ctrl+C per fermarlo.", flush=True)
     esegui_sessione(
         bot, archivio,
         lambda offset, timeout: tg_chiamata(token, "getUpdates", {
