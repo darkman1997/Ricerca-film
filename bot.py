@@ -1274,13 +1274,27 @@ class Archivio:
 
 def tg_chiamata(token: str, metodo: str, parametri: dict | None = None) -> dict:
     dati = json.dumps(parametri or {}).encode("utf-8")
-    richiesta = urllib.request.Request(
-        f"https://api.telegram.org/bot{token}/{metodo}",
-        data=dati,
-        headers={"Content-Type": "application/json"},
-    )
-    with urllib.request.urlopen(richiesta, timeout=70) as risposta:
-        corpo = json.loads(risposta.read().decode("utf-8"))
+    # Un reset di connessione non deve far perdere la risposta: riprova
+    # fino a 3 volte sugli errori di rete (non sugli errori API Telegram).
+    ultimo_errore = None
+    for tentativo in range(3):
+        richiesta = urllib.request.Request(
+            f"https://api.telegram.org/bot{token}/{metodo}",
+            data=dati,
+            headers={"Content-Type": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(richiesta, timeout=70) as risposta:
+                corpo = json.loads(risposta.read().decode("utf-8"))
+            break
+        except urllib.error.HTTPError:
+            raise
+        except (urllib.error.URLError, ConnectionError, TimeoutError) as errore:
+            ultimo_errore = errore
+            if tentativo < 2:
+                time.sleep(2 * (tentativo + 1))
+    else:
+        raise ultimo_errore
     if not corpo.get("ok"):
         raise RuntimeError(f"Telegram {metodo}: {corpo.get('description', corpo)}")
     return corpo.get("result")
