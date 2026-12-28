@@ -687,7 +687,7 @@ _ANIME_NOTI = frozenset({
     "farming life in another world", "fatal fury", "fate stay night", "flcl", "frieren",
     "fruits basket", "full metal alchemist", "full metal panic", "fullmetal panic",
     "fumetsu no anata he", "furi kuri", "gakeen", "gankutsuou", "gatchaman", "mirmo", "gaken", "dai guard", "transformers robot in disguise", "speed racer",  "soul eater", "souleater", "georgie",
-    "ghost in the shell", "giant robot", "gigi la trottola", "ginguiser", "gleipnir",
+    "ghost in the shell", "giant robot", "given", "gigi la trottola", "ginguiser", "gleipnir",
     "god mars", "god mazinger", "god sigma", "goldrake", "goldrake u", "golion", "gordian",
     "gormiti", "gotriniton", "grand blue", "grande mazinga", "great teacher onizuka", "grendizer",
     "groizer x", "gto", "gun gale online", "gundam", "guyver", "haibane renmei", "harlock",
@@ -748,7 +748,7 @@ _ANIME_NOTI = frozenset({
     "the misfit of demon king academy", "the orbital children", "the promised neverland",
     "the saint s magic power", "the seven deadly sins",
     "the seven deadly sins four knights of the apocalypse", "the soul taker", "tiger and bunny",
-    "tiger bunny", "tiger e bunny", "tiger mask", "time of eve", "to your eternity",
+    "tiger bunny", "tiger e bunny", "tiger mask", "time bokan", "time of eve", "to your eternity",
     "tokio magnitude", "tokyo ghoul", "tokyo godfathers", "tokyo magnitude", "toradora", "toriko",
     "totoro", "transformers cybertron", "transformers energon", "transformers headmasters",
     "transformers masterforce", "transformers robots in disguise 2001", "trider g7", "trigun",
@@ -811,7 +811,7 @@ _CARTONI_NOTI = frozenset({
     "guardians of the galaxy animated series", "gumball", "hailey s on it", "hamster e gretel",
     "harley quinn", "he man", "he-man", "heidi 3d", "hercules", "hey duggee", "hilda", "hot stuff",
     "how to train your dragon", "huckleberry hound", "hulk and the agents of smash",
-    "hulk e gli agenti smash", "human resources", "huntik", "hurricanes", "i am groot", "i croods",
+    "hulk e gli agenti smash", "hulk e gli agenti", "human resources", "huntik", "hurricanes", "i am groot", "i croods",
     "i fantastici 4", "i fiocchi di minnie", "i flintstones", "i griffin", "i muppet babies",
     "i pinguini di madagascar", "i pronipoti", "i puffi", "la strada per el dorado", "el dorado", "i robinson una famiglia spaziale",
     "i simpson", "i superamici", "idefix", "il diario di darwin", "il gobbo di notre dame",
@@ -880,7 +880,7 @@ _CARTONI_NOTI = frozenset({
     "strawberry shortcake", "street fighter", "super friends",
     "super friends the legendary super powers show", "super gulp", "super hero squad",
     "super mario bros il film", "super mario bros movie", "super mario world", "super pigiamini",
-    "super wings", "superbook", "supergulp", "superkitties", "superman animated series",
+    "super wings", "superbook", "supa strikas", "supergulp", "superkitties", "superman animated series",
     "tales of arcadia", "tales of the teenage mutant ninja turtles", "talking tom", "talpilandia",
     "taron e la pentola magica", "tartarughe ninja", "tarzan", "tayo", "teen titans",
     "teen titans go", "teenage mutant ninja turtles", "teletubbies", "tex avery",
@@ -1192,6 +1192,594 @@ def cartella_storico(riga) -> str:
     return CARTELLA_FILM
 
 
+
+# Correzioni titolo dei 575 record storici dubbi (245 "Da sistemare"
+# + 330 episodi con nome gruppo strano), risolti il 28/12/2026 col
+# metodo indicato da Francesco: dal record si risale al messaggio
+# originale nel gruppo "Film e Serie TV!" e si salgono i messaggi
+# precedenti fino alla scheda col nome vero della serie/film.
+# Chiave: file_unique_id (identità stabile del video). Il titolo
+# corretto vive solo in memoria: salva() rimette l'originale nello
+# stato.json, così la correzione è reversibile e lo stato non viene
+# riscritto. Sigle e OVA restano trattati come film (16/12/2026).
+_CORREZIONI_TITOLI_STORICO = {
+    'AgADCQsAAtr9cFA': 'Time of Eve (Eve no Jikan) - Film',  # 'Film' -> gruppo 8249
+    'AgADewsAAqwR6VI': 'Il mio eroe Topolino (2004)',  # 'Trama:' -> gruppo 10610
+    'AgADgwsAAqwR6VI': 'Il mio eroe Pippo (2004)',  # 'Trama:' -> gruppo 10614
+    'AgAD-QUAApf76VM': '2012 (2009)',  # '2012' -> gruppo 12871
+    'AgADfgwAAl_rOVM': 'Love Is in the Air Episodio 29',  # 'Puntata ep 28 Puntata 29' -> gruppo 21756
+    'AgADRgkAAva0QVM': 'Love Is in the Air Episodio 30',  # 'Puntata ep 28 Puntata 30' -> gruppo 21757
+    'AgADpw8AAu2NYVM': 'Love Is in the Air Episodio 31',  # 'Puntata ep 28 Puntata 31' -> gruppo 21758
+    'AgADQQ4AAu2NaVM': 'Love Is in the Air Episodio 32',  # 'Puntata ep 28 Puntata 32' -> gruppo 21759
+    'AgADejAAAoJ5iFM': 'Love Is in the Air Episodio 34',  # 'Puntata ep 33 Puntata 34' -> gruppo 21761
+    'AgAD6ggAAnwFqVM': 'Love Is in the Air Episodio 36',  # 'Puntata ep 35 Puntata 36' -> gruppo 21763
+    'AgADlg0AApSouVM': 'Love Is in the Air Episodio 37',  # 'Puntata ep 35 Puntata 37' -> gruppo 21764
+    'AgADZAkAAtr9wFM': 'Love Is in the Air Episodio 38',  # 'Puntata ep 35 Puntata 38' -> gruppo 21765
+    'AgADSwoAAtr9yFM': 'Love Is in the Air Episodio 39',  # 'Puntata ep 35 Puntata 39' -> gruppo 21766
+    'AgAD2goAAhIM2FM': 'Love Is in the Air Episodio 40',  # 'Puntata ep 35 Puntata 40' -> gruppo 21767
+    'AgADCQwAAtkZ-FM': 'Love Is in the Air Episodio 41',  # 'Puntata ep 35 Puntata 41' -> gruppo 21768
+    'AgADqgkAAiORAAFQ': 'Love Is in the Air Episodio 42',  # 'Puntata ep 35 Puntata 42' -> gruppo 21769
+    'AgADohoAAiOREFA': 'Love Is in the Air Episodio 43',  # 'Puntata ep 35 Puntata 43' -> gruppo 21770
+    'AgAECgACFukYUA': 'Love Is in the Air Episodio 44',  # 'Puntata ep 35 Puntata 44' -> gruppo 21771
+    'AgADSgwAAjHAIVA': 'Love Is in the Air Episodio 45',  # 'Puntata ep 35 Puntata 45' -> gruppo 21772
+    'AgADtgsAAqrzQVA': 'Love Is in the Air Episodio 46',  # 'Puntata ep 35 Puntata 46' -> gruppo 21773
+    'AgADAwwAAjEmSFA': 'Love Is in the Air Episodio 47',  # 'Puntata ep 35 Puntata 47' -> gruppo 21774
+    'AgADSAwAAkdZWVA': 'Love Is in the Air Episodio 48',  # 'Puntata ep 35 Puntata 48' -> gruppo 21775
+    'AgADqAoAAkdZYVA': 'Love Is in the Air Episodio 49',  # 'Puntata ep 35 Puntata 49' -> gruppo 21776
+    'AgADXQ0AAjQHcFA': 'Love Is in the Air Episodio 50',  # 'Puntata ep 35 Puntata 50' -> gruppo 21777
+    'AgADzggAAtpFiFA': 'Love Is in the Air Episodio 51',  # 'Puntata ep 35 Puntata 51' -> gruppo 21778
+    'AgADNgsAAmqymVA': 'Love Is in the Air Episodio 52',  # 'Puntata ep 35 Puntata 52' -> gruppo 21779
+    'AgADSQoAAmqyoVA': 'Love Is in the Air Episodio 53',  # 'Puntata ep 35 Puntata 53' -> gruppo 21780
+    'AgADfgsAAiamqVA': 'Love Is in the Air Episodio 54',  # 'Puntata ep 35 Puntata 54' -> gruppo 21781
+    'AgADXAoAAgWQsFA': 'Love Is in the Air Episodio 55',  # 'Puntata ep 35 Puntata 55' -> gruppo 21782
+    'AgAD8wsAAnLB0VA': 'Love Is in the Air Episodio 56',  # 'Puntata ep 35 Puntata 56' -> gruppo 21783
+    'AgAD0wkAAt_i2FA': 'Love Is in the Air Episodio 57',  # 'Puntata ep 35 Puntata 57' -> gruppo 21784
+    'AgADigwAAoxN8VA': 'Love Is in the Air Episodio 58',  # 'Puntata ep 35 Puntata 58' -> gruppo 21785
+    'AgADnQwAAoxN-VA': 'Love Is in the Air Episodio 59',  # 'Puntata ep 35 Puntata 59' -> gruppo 21786
+    'AgADLgkAAl2PAVE': 'Love Is in the Air Episodio 60',  # 'Puntata ep 35 Puntata 60' -> gruppo 21787
+    'AgADmwoAAoDFIVE': 'Love Is in the Air Episodio 61',  # 'Puntata ep 35 Puntata 61' -> gruppo 21788
+    'AgADEgoAAsI_KFE': 'Love Is in the Air Episodio 62',  # 'Puntata ep 35 Puntata 62' -> gruppo 21789
+    'AgADSgoAAsI_MFE': 'Love Is in the Air Episodio 63',  # 'Puntata ep 35 Puntata 63' -> gruppo 21790
+    'AgAD8QkAAtHlQFE': 'Love Is in the Air Episodio 64',  # 'Puntata ep 35 Puntata 64' -> gruppo 21791
+    'AgADBAoAAlEYSFE': 'Love Is in the Air Episodio 65',  # 'Puntata ep 35 Puntata 65' -> gruppo 21792
+    'AgADnwsAAie_aVE': 'Love Is in the Air Episodio 66',  # 'Puntata ep 35 Puntata 66' -> gruppo 21793
+    'AgADnwkAAie_cVE': 'Love Is in the Air Episodio 67',  # 'Puntata ep 35 Puntata 67' -> gruppo 21794
+    'AgADlwoAAnsseVE': 'Love Is in the Air Episodio 68',  # 'Puntata ep 35 Puntata 68' -> gruppo 21795
+    'AgAD7AkAAof_kFE': 'Love Is in the Air Episodio 69',  # 'Puntata ep 35 Puntata 69' -> gruppo 21796
+    'AgAD_wkAAof_kFE': 'Love Is in the Air Episodio 70',  # 'Puntata ep 35 Puntata 70' -> gruppo 21797
+    'AgADzBIAAleCsFE': 'Love Is in the Air Episodio 71',  # 'Puntata ep 35 Puntata 71' -> gruppo 21798
+    'AgADnAoAAhVdwFE': 'Love Is in the Air Episodio 72',  # 'Puntata ep 35 Puntata 72' -> gruppo 21799
+    'AgADFQoAAhVdyFE': 'Love Is in the Air Episodio 73',  # 'Puntata ep 35 Puntata 73' -> gruppo 21800
+    'AgADuAsAAkMO0VE': 'Love Is in the Air Episodio 74',  # 'Puntata ep 35 Puntata 74' -> gruppo 21801
+    'AgADtAwAAnAr4FE': 'Love Is in the Air Episodio 75',  # 'Puntata ep 35 Puntata 75' -> gruppo 21802
+    'AgADMAoAAsZmAAFS': 'Love Is in the Air Episodio 76',  # 'Puntata ep 35 Puntata 76' -> gruppo 21803
+    'AgADogoAAsZmCFI': 'Love Is in the Air Episodio 77',  # 'Puntata ep 35 Puntata 77' -> gruppo 21804
+    'AgADcwwAAgPBEFI': 'Love Is in the Air Episodio 78',  # 'Puntata ep 35 Puntata 78' -> gruppo 21805
+    'AgADkwoAAkJSIFI': 'Love Is in the Air Episodio 79',  # 'Puntata ep 35 Puntata 79' -> gruppo 21806
+    'AgADiw0AAkJSKFI': 'Love Is in the Air Episodio 80',  # 'Puntata ep 35 Puntata 80' -> gruppo 21807
+    'AgADLQwAApMHMVI': 'Love Is in the Air Episodio 81',  # 'Puntata ep 35 Puntata 81' -> gruppo 21808
+    'AgADNQ0AAgVUSFI': 'Love Is in the Air Episodio 82',  # 'Puntata ep 35 Puntata 82' -> gruppo 21809
+    'AgADYwoAAsNqUVI': 'Love Is in the Air Episodio 83',  # 'Puntata ep 35 Puntata 83' -> gruppo 21810
+    'AgADewgAAqTwWVI': 'Love Is in the Air Episodio 84',  # 'Puntata ep 35 Puntata 84' -> gruppo 21811
+    'AgADIgsAAqTwaVI': 'Love Is in the Air Episodio 85',  # 'Puntata ep 35 Puntata 85' -> gruppo 21812
+    'AgADcQoAAjlmcVI': 'Love Is in the Air Episodio 86',  # 'Puntata ep 35 Puntata 86' -> gruppo 21813
+    'AgAD_wkAAiEmeFI': 'Love Is in the Air Episodio 87',  # 'Puntata ep 35 Puntata 87' -> gruppo 21814
+    'AgAECgACISZ4Ug': 'Love Is in the Air Episodio 88',  # 'Puntata ep 35 Puntata 88' -> gruppo 21815
+    'AgADkAwAAnTueFM': 'Love Is in the Air Episodio 183',  # 'Puntata ep 182 Puntata 183' -> gruppo 21911
+    'AgADTQoAArttgFM': 'Love Is in the Air Episodio 184',  # 'Puntata ep 182 Puntata 184' -> gruppo 21912
+    'AgADZwkAAh-EiFM': 'Love Is in the Air Episodio 185',  # 'Puntata ep 182 Puntata 185' -> gruppo 21913
+    'AgADOw0AAh-EmFM': 'Love Is in the Air Episodio 186',  # 'Puntata ep 182 Puntata 186' -> gruppo 21914
+    'AgADwAwAAgJLqVM': 'Love Is in the Air Episodio 187',  # 'Puntata ep 182 Puntata 187' -> gruppo 21915
+    'AgADTgoAAkt0wVM': 'Love Is in the Air Episodio 188',  # 'Puntata ep 182 Puntata 188' -> gruppo 21916
+    'AgADNAsAApA0yVM': 'Love Is in the Air Episodio 189',  # 'Puntata ep 182 Puntata 189' -> gruppo 21917
+    'AgADqgwAApA00VM': 'Love Is in the Air Episodio 190',  # 'Puntata ep 182 Puntata 190' -> gruppo 21918
+    'AgADWRAAAquw4VM': 'Love Is in the Air Episodio 191',  # 'Puntata ep 182 Puntata 191' -> gruppo 21919
+    'AgADzQoAAkeq6VM': 'Love Is in the Air Episodio 192',  # 'Puntata ep 182 Puntata 192' -> gruppo 21920
+    'AgADOAwAAnKfCFA': 'Love Is in the Air Episodio 193',  # 'Puntata ep 182 Puntata 193' -> gruppo 21921
+    'AgAD9wgAAnKfEFA': 'Love Is in the Air Episodio 194',  # 'Puntata ep 182 Puntata 194' -> gruppo 21922
+    'AgADLQ4AAmzfIVA': 'Love Is in the Air Episodio 195',  # 'Puntata ep 182 Puntata 195' -> gruppo 21923
+    'AgADfwsAAvtOMVA': 'Love Is in the Air Episodio 196',  # 'Puntata ep 182 Puntata 196' -> gruppo 21924
+    'AgADOQgAAjjV-VE': 'Supercar 4x06',  # 'Stagione ( stagione 4) ep 6' -> gruppo 24594
+    'AgADbwgAAj8VMFE': "L'ultimo combattimento di Chen - Bruce Lee",  # 'Trama:' -> gruppo 24888
+    'AgADhgcAAqHrUFM': 'La Signora in Rosa Episodio 107',  # '¹07' -> gruppo 25855
+    'AgADxwcAAqHrYFM': 'La Signora in Rosa Episodio 108',  # '¹07 108' -> gruppo 25856
+    'AgADLggAArG5aVM': 'La Signora in Rosa Episodio 109',  # '¹07 109' -> gruppo 25857
+    'AgADAQoAAqU8cFM': 'La Signora in Rosa Episodio 110',  # '¹07 110' -> gruppo 25858
+    'AgADuAgAAqU8gFM': 'La Signora in Rosa Episodio 111',  # '¹07 111' -> gruppo 25859
+    'AgADegcAAqJngVM': 'La Signora in Rosa Episodio 112',  # '¹07 112' -> gruppo 25860
+    'AgADqAoAAvTJmFM': 'La Signora in Rosa Episodio 113',  # '¹07 113' -> gruppo 25861
+    'AgADRAgAAvTJoFM': 'La Signora in Rosa Episodio 114',  # '¹07 114' -> gruppo 25862
+    'AgADEwkAAnIPqVM': 'La Signora in Rosa Episodio 115',  # '¹07 115' -> gruppo 25863
+    'AgADLQgAAod9uVM': 'La Signora in Rosa Episodio 116',  # '¹07 116' -> gruppo 25864
+    'AgADXwgAAod9uVM': 'La Signora in Rosa Episodio 117',  # '¹07 117' -> gruppo 25865
+    'AgADAggAAl7msVE': 'La Signora in Rosa Episodio 118',  # '¹07 118' -> gruppo 25866
+    'AgADcQcAAi-vuFE': 'La Signora in Rosa Episodio 119',  # '¹07 119' -> gruppo 25867
+    'AgADdgcAAi-vuFE': 'La Signora in Rosa Episodio 120',  # '¹07 120' -> gruppo 25868
+    'AgADigYAAi-vwFE': 'La Signora in Rosa Episodio 121',  # '¹07 121' -> gruppo 25869
+    'AgADjQYAAi-vwFE': 'La Signora in Rosa Episodio 122',  # '¹07 122' -> gruppo 25870
+    'AgADjwYAAi-vwFE': 'La Signora in Rosa Episodio 123',  # '¹07 123' -> gruppo 25871
+    'AgADpgYAAi-vwFE': 'La Signora in Rosa Episodio 124',  # '¹07 124' -> gruppo 25872
+    'AgADtwYAAi-vwFE': 'La Signora in Rosa Episodio 125',  # '¹07 125' -> gruppo 25873
+    'AgAD0ggAAus_wVE': 'La Signora in Rosa Episodio 126',  # '¹07 126' -> gruppo 25874
+    'AgAD2ggAAus_wVE': 'La Signora in Rosa Episodio 127',  # '¹07 127' -> gruppo 25875
+    'AgAD6AgAAus_wVE': 'La Signora in Rosa Episodio 128',  # '¹07 128' -> gruppo 25876
+    'AgADNAcAAvjr2VE': 'La Signora in Rosa Episodio 129',  # '¹07 129' -> gruppo 25877
+    'AgADNwcAAvjr2VE': 'La Signora in Rosa Episodio 130',  # '¹07 130' -> gruppo 25878
+    'AgADQQcAAvjr2VE': 'La Signora in Rosa Episodio 131',  # '¹07 131' -> gruppo 25879
+    'AgADTgcAAvjr2VE': 'La Signora in Rosa Episodio 132',  # '¹07 132' -> gruppo 25880
+    'AgADUAcAAvjr2VE': 'La Signora in Rosa Episodio 133',  # '¹07 133' -> gruppo 25881
+    'AgADUgcAAvjr2VE': 'La Signora in Rosa Episodio 134',  # '¹07 134' -> gruppo 25882
+    'AgADVgcAAvjr2VE': 'La Signora in Rosa Episodio 135',  # '¹07 135' -> gruppo 25883
+    'AgADJAgAAvjr4VE': 'La Signora in Rosa Episodio 136',  # '¹07 136' -> gruppo 25884
+    'AgADMwgAAvjr4VE': 'La Signora in Rosa Episodio 137',  # '¹07 137' -> gruppo 25885
+    'AgADNQgAAvjr4VE': 'La Signora in Rosa Episodio 138',  # '¹07 138' -> gruppo 25886
+    'AgADWgoAAjPF4FE': 'La Signora in Rosa Episodio 139',  # '¹07 139' -> gruppo 25887
+    'AgADbgoAAjPF4FE': 'La Signora in Rosa Episodio 140',  # '¹07 140' -> gruppo 25888
+    'AgADcgoAAjPF4FE': 'La Signora in Rosa Episodio 141',  # '¹07 141' -> gruppo 25889
+    'AgADdQoAAjPF4FE': 'La Signora in Rosa Episodio 142',  # '¹07 142' -> gruppo 25890
+    'AgADdgoAAjPF4FE': 'La Signora in Rosa Episodio 143',  # '¹07 143' -> gruppo 25891
+    'AgADdwoAAjPF4FE': 'La Signora in Rosa Episodio 144',  # '¹07 144' -> gruppo 25892
+    'AgADeAoAAjPF4FE': 'La Signora in Rosa Episodio 145',  # '¹07 145' -> gruppo 25893
+    'AgADXwcAAjPF6FE': 'La Signora in Rosa Episodio 146',  # '¹07 146' -> gruppo 25894
+    'AgADZQcAAjPF6FE': 'La Signora in Rosa Episodio 147',  # '¹07 147' -> gruppo 25895
+    'AgADaAcAAjPF6FE': 'La Signora in Rosa Episodio 148',  # '¹07 148' -> gruppo 25896
+    'AgADdAcAAjPF6FE': 'La Signora in Rosa Episodio 149',  # '¹07 149' -> gruppo 25897
+    'AgADnAcAAjPF6FE': 'La Signora in Rosa Episodio 150',  # '¹07 150' -> gruppo 25898
+    'AgADoAcAAjPF6FE': 'La Signora in Rosa Episodio 151',  # '¹07 151' -> gruppo 25899
+    'AgADowcAAjPF6FE': 'La Signora in Rosa Episodio 152',  # '¹07 152' -> gruppo 25900
+    'AgADpAcAAjPF6FE': 'La Signora in Rosa Episodio 153',  # '¹07 153' -> gruppo 25901
+    'AgADpQcAAjPF6FE': 'La Signora in Rosa Episodio 154',  # '¹07 154' -> gruppo 25902
+    'AgADpwcAAjPF6FE': 'La Signora in Rosa Episodio 155',  # '¹07 155' -> gruppo 25903
+    'AgADrAcAAjPF6FE': 'La Signora in Rosa Episodio 156',  # '¹07 156' -> gruppo 25904
+    'AgADrgcAAjPF6FE': 'La Signora in Rosa Episodio 157',  # '¹07 157' -> gruppo 25905
+    'AgADrwcAAjPF6FE': 'La Signora in Rosa Episodio 158',  # '¹07 158' -> gruppo 25906
+    'AgADsAcAAjPF6FE': 'La Signora in Rosa Episodio 159',  # '¹07 159' -> gruppo 25907
+    'AgADsgcAAjPF6FE': 'La Signora in Rosa Episodio 160',  # '¹07 160' -> gruppo 25908
+    'AgADtwcAAjPF6FE': 'La Signora in Rosa Episodio 161',  # '¹07 161' -> gruppo 25909
+    'AgADvgcAAjPF6FE': 'La Signora in Rosa Episodio 162',  # '¹07 162' -> gruppo 25910
+    'AgADwAcAAjPF6FE': 'La Signora in Rosa Episodio 163',  # '¹07 163' -> gruppo 25911
+    'AgADxAcAAjPF6FE': 'La Signora in Rosa Episodio 164',  # '¹07 164' -> gruppo 25912
+    'AgADxgcAAjPF6FE': 'La Signora in Rosa Episodio 165',  # '¹07 165' -> gruppo 25913
+    'AgADzQcAAjPF6FE': 'La Signora in Rosa Episodio 166',  # '¹07 166' -> gruppo 25914
+    'AgAD2gcAAjPF6FE': 'La Signora in Rosa Episodio 167',  # '¹07 167' -> gruppo 25915
+    'AgAD3QcAAjPF6FE': 'La Signora in Rosa Episodio 168',  # '¹07 168' -> gruppo 25916
+    'AgAD3wcAAjPF6FE': 'La Signora in Rosa Episodio 169',  # '¹07 169' -> gruppo 25917
+    'AgAD5QcAAjPF6FE': 'La Signora in Rosa Episodio 170',  # '¹07 170' -> gruppo 25918
+    'AgADBwcAAvIz-FE': 'La Signora in Rosa Episodio 171',  # '¹07 171' -> gruppo 25919
+    'AgADoQ8AAg3PAVI': 'La Signora in Rosa Episodio 172',  # '¹07 172' -> gruppo 25920
+    'AgADGwkAAg3PCVI': 'La Signora in Rosa Episodio 173',  # '¹07 173' -> gruppo 25921
+    'AgADRQoAAk9LGFI': 'La Signora in Rosa Episodio 174',  # '¹07 174' -> gruppo 25922
+    'AgADNggAAh21KFI': 'La Signora in Rosa Episodio 175',  # '¹07 175' -> gruppo 25923
+    'AgADEwgAAh21MFI': 'La Signora in Rosa Episodio 176',  # '¹07 176' -> gruppo 25924
+    'AgADYQkAAj3IOVI': 'La Signora in Rosa Episodio 177',  # '¹07 177' -> gruppo 25925
+    'AgADLwwAAu8b8VA': 'Il Mio Amico Patrasche - Sigla',  # 'Sigla' -> gruppo 30168
+    'AgADtwsAAlNz-FA': 'The Lion Guard 1x06',  # 'Stagione 1 episodio.' -> gruppo 30265
+    'AgADwAsAAlNz-FA': 'The Lion Guard 1x14',  # 'Stagione 1 episodio.' -> gruppo 30273
+    'AgADlwgAAgFXGVE': '1408 (2007)',  # '1408' -> gruppo 31003
+    'AgADmwoAAoQaIVE': '[Ep. Sub. Ita] Chapelwaite 1x01 Blood calls Blood',  # '[Ep. Sub.' -> gruppo 31632
+    'AgADxQkAAkkKMFE': '[Ep. Sub. Ita] Chapelwaite 1x02 Memento mori',  # '[Ep. Sub.' -> gruppo 31633
+    'AgADwg4AAlQGeVE': '[Ep. Sub. Ita] Chapelwaite 1x04 The promised',  # '[Ep. Sub.' -> gruppo 31635
+    'AgADFgkAAt15AVI': '[Ep. sub. Ita] Chapelwaite 1x05 The prophet',  # '[Ep. sub.' -> gruppo 31636
+    'AgADuwcAAs2sWFI': '[Ep. Sub. Ita] Chapelwaite 1x06 The offer',  # '[Ep. Sub.' -> gruppo 31637
+    'AgADKQsAAuglaFM': '[Ep. Sub. Ita] Chapelwaite 1x08',  # '[Ep. Sub.' -> gruppo 31639
+    'AgADKgsAAuglaFM': '[Ep. Sub. Ita] Chapelwaite 1x09',  # '[Ep. Sub.' -> gruppo 31640
+    'AgADqQgAApYKeFM': '[Ep. Sub. Ita] Chapelwaite 1x10 (FINE)',  # '[Ep. Sub.' -> gruppo 31641
+    'AgADZQMAAgxMwVM': 'Yona - La Principessa Scarlatta - Special Sub Ita',  # '#Special' -> gruppo 34050
+    'AgAD6AwAAhAKgVM': 'Gakeen - Sigla giapponese',  # 'Sigla giapponese' -> gruppo 37801
+    'AgADQREAAuBQGFA': 'Coop & Cami (2018) 2x01',  # 'SECONDA STAGIONE Episodio 1' -> gruppo 39962
+    'AgADQhEAAuBQGFA': 'Coop & Cami (2018) 2x02',  # 'SECONDA STAGIONE Episodio 2' -> gruppo 39963
+    'AgADQxEAAuBQGFA': 'Coop & Cami (2018) 2x03',  # 'SECONDA STAGIONE Episodio 3' -> gruppo 39964
+    'AgADRBEAAuBQGFA': 'Coop & Cami (2018) 2x04',  # 'SECONDA STAGIONE Episodio 4' -> gruppo 39965
+    'AgADRREAAuBQGFA': 'Coop & Cami (2018) 2x05',  # 'SECONDA STAGIONE Episodio 5' -> gruppo 39966
+    'AgADRhEAAuBQGFA': 'Coop & Cami (2018) 2x06',  # 'SECONDA STAGIONE Episodio 6' -> gruppo 39967
+    'AgADSREAAuBQGFA': 'Coop & Cami (2018) 2x07',  # 'SECONDA STAGIONE Episodio 7' -> gruppo 39968
+    'AgADVBEAAuBQGFA': 'Coop & Cami (2018) 2x08',  # 'SECONDA STAGIONE Episodio 8' -> gruppo 39969
+    'AgADVhEAAuBQGFA': 'Coop & Cami (2018) 2x09',  # 'SECONDA STAGIONE Episodio 9' -> gruppo 39970
+    'AgADWBEAAuBQGFA': 'Coop & Cami (2018) 2x10',  # 'SECONDA STAGIONE Episodio 10' -> gruppo 39971
+    'AgADYBEAAuBQGFA': 'Coop & Cami (2018) 2x11',  # 'SECONDA STAGIONE Episodio 11' -> gruppo 39972
+    'AgADahEAAuBQGFA': 'Coop & Cami (2018) 2x12',  # 'SECONDA STAGIONE Episodio 12' -> gruppo 39973
+    'AgADaxEAAuBQGFA': 'Coop & Cami (2018) 2x13',  # 'SECONDA STAGIONE Episodio 13' -> gruppo 39974
+    'AgADbBEAAuBQGFA': 'Coop & Cami (2018) 2x14',  # 'SECONDA STAGIONE Episodio 14' -> gruppo 39975
+    'AgADbREAAuBQGFA': 'Coop & Cami (2018) 2x15',  # 'SECONDA STAGIONE Episodio 15' -> gruppo 39976
+    'AgADbxEAAuBQGFA': 'Coop & Cami (2018) 2x16',  # 'SECONDA STAGIONE Episodio 16' -> gruppo 39977
+    'AgADcBEAAuBQGFA': 'Coop & Cami (2018) 2x17',  # 'SECONDA STAGIONE Episodio 17' -> gruppo 39978
+    'AgADcxEAAuBQGFA': 'Coop & Cami (2018) 2x18',  # 'SECONDA STAGIONE Episodio 18' -> gruppo 39979
+    'AgADdBEAAuBQGFA': 'Coop & Cami (2018) 2x19',  # 'SECONDA STAGIONE Episodio 19' -> gruppo 39980
+    'AgADdREAAuBQGFA': 'Coop & Cami (2018) 2x20',  # 'SECONDA STAGIONE Episodio 20' -> gruppo 39981
+    'AgADcQ0AAkRrKFA': 'Coop & Cami (2018) 2x21',  # 'SECONDA STAGIONE Episodio 21' -> gruppo 39982
+    'AgADcg0AAkRrKFA': 'Coop & Cami (2018) 2x22',  # 'SECONDA STAGIONE Episodio 22' -> gruppo 39983
+    'AgADdA0AAkRrKFA': 'Coop & Cami (2018) 2x23',  # 'SECONDA STAGIONE Episodio 23' -> gruppo 39984
+    'AgADdQ0AAkRrKFA': 'Coop & Cami (2018) 2x24',  # 'SECONDA STAGIONE Episodio 24' -> gruppo 39985
+    'AgADdg0AAkRrKFA': 'Coop & Cami (2018) 2x25',  # 'SECONDA STAGIONE Episodio 25' -> gruppo 39986
+    'AgADeA0AAkRrKFA': 'Coop & Cami (2018) 2x26',  # 'SECONDA STAGIONE Episodio 26' -> gruppo 39987
+    'AgADeQ0AAkRrKFA': 'Coop & Cami (2018) 2x27',  # 'SECONDA STAGIONE Episodio 27' -> gruppo 39988
+    'AgADeg0AAkRrKFA': 'Coop & Cami (2018) 2x28',  # 'SECONDA STAGIONE Episodio 28 FINE' -> gruppo 39989
+    'AgADSw4AAowSeFA': 'LEGO Jurassic World - The Secret Exhibit - Parte 1',  # 'Parte 1' -> gruppo 40404
+    'AgADiQ4AAowSeFA': 'LEGO Jurassic World - The Secret Exhibit - Parte 2',  # 'Parte 2' -> gruppo 40405
+    'AgADzhEAAoq6YFA': 'Hulk e gli Agenti S.M.A.S.H. 1x00 Speciale',  # 'Stagione 1×00 per wikipedia è messo come episodio 26 ma è uno speciale' -> gruppo 46041
+    'AgADxgcAAv_LgFM': 'Hurricane Polimar - Sigla',  # 'sigla!' -> gruppo 46806
+    'AgADhw8AAiBE8VM': "C'era una volta l'uomo - Sigla",  # 'Sigla' -> gruppo 46981
+    'AgADhQ4AAiwR-VM': "Viaggio ai confini dell'universo - Sigla",  # 'Sigla' -> gruppo 47011
+    'AgADqQ4AAgNOgFI': 'Silver Surfer 1x12',  # 'Stagione 1 wp.11 Stagione 1 Episodio 12' -> gruppo 49883
+    'AgAD3Q4AAgNOgFI': 'Silver Surfer 1x13',  # 'Stagione 1 wp.11 Stagione 1 Episodio 13' -> gruppo 49884
+    'AgADOgUAAoIfwFI': '300 (2006) - Prima parte',  # 'Prima parte' -> gruppo 51453
+    'AgAD7wEAAtA_gEc': 'E noi come stronzi rimanemmo a guardare (2021)',  # '' -> gruppo 53154
+    'AgADlggAAtSL0FA': 'Given - Film',  # 'Film' -> gruppo 59361
+    'AgADDwsAAunMkVE': 'Given - Ova',  # 'Ova' -> gruppo 59362
+    'AgADlAkAAt_x2FI': 'Californication 1x01 Sesso e letteratura',  # 'Ep.' -> gruppo 61496
+    'AgADlgkAAt_x2FI': 'Californication 1x02 Invito a cena con delitto',  # 'Ep.' -> gruppo 61497
+    'AgADlwkAAt_x2FI': 'Californication 1x03 Quadri giusti e cani sbagliati',  # 'Ep.' -> gruppo 61498
+    'AgADwAgAAt_x4FI': 'Californication 1x04 Serata per amanti',  # 'Ep.' -> gruppo 61499
+    'AgAD0wgAAt_x4FI': 'Californication 1x05 Cosa può fare la lingua!',  # 'Ep.' -> gruppo 61500
+    'AgAD5wgAAt_x4FI': "Californication 1x06 L'assenzio scalda il cuore",  # 'Ep.' -> gruppo 61501
+    'AgAD6ggAAt_x4FI': 'Californication 1x07 Ragazze, pausa!',  # 'Ep.' -> gruppo 61502
+    'AgAD8ggAAt_x4FI': 'Californication 1x08 Figlio della California',  # 'Ep.' -> gruppo 61503
+    'AgADRwcAAuhs6VI': 'Californication 1x09 Lurido lucro!',  # 'Ep.' -> gruppo 61504
+    'AgADTAcAAuhs6VI': 'Californication 1x10 Triangolo diabolico',  # 'Ep.' -> gruppo 61505
+    'AgADXAcAAuhs6VI': 'Californication 1x11 Cambia pagina',  # 'Ep.' -> gruppo 61506
+    'AgADcAcAAuhs6VI': 'Californication 1x12 Ultimo valzer',  # 'Ep.' -> gruppo 61507
+    'AgADnQcAAuhs6VI': 'Californication 2x01 Lapsus linguae',  # 'Ep.' -> gruppo 61509
+    'AgADqQcAAuhs6VI': 'Californication 2x02 Il grande Ashby',  # 'Ep.' -> gruppo 61510
+    'AgADvAcAAuhs6VI': 'Californication 2x03 Peccato che sia una sgualdrina',  # 'Ep.' -> gruppo 61511
+    'AgADGQgAAuhs6VI': 'Californication 2x04 Invito a cena con bebè',  # 'Ep.' -> gruppo 61512
+    'AgADlQoAAs728FI': 'Californication 2x05 Vaginatown',  # 'Ep.' -> gruppo 61513
+    'AgADsAoAAs728FI': 'Californication 2x06 Una controfigura per Daisy',  # 'Ep.' -> gruppo 61514
+    'AgADxAoAAs728FI': 'Californication 2x07 Dentro la solitudine',  # 'Ep.' -> gruppo 61515
+    'AgAD2QoAAs728FI': 'Californication 2x08 Su e giù per Beverly Hills',  # 'Ep.' -> gruppo 61516
+    'AgADjQkAAs72-FI': 'Californication 2x09 Il gioco delle coppie',  # 'Ep.' -> gruppo 61517
+    'AgADngkAAs72-FI': "Californication 2x10 Nell'utero",  # 'Ep.' -> gruppo 61518
+    'AgADoAkAAs72-FI': 'Californication 2x11 Un blues da Laurel Canyon',  # 'Ep.' -> gruppo 61519
+    'AgADowkAAs72-FI': 'Californication 2x12 La piccola morte',  # 'Ep.' -> gruppo 61520
+    'AgADAgoAAs72-FI': 'Californication 3x01 Mi manchi',  # 'Ep.' -> gruppo 61522
+    'AgADYggAAmmyCFM': 'Californication 3x02 Terra di stupri e miele',  # 'Ep.' -> gruppo 61523
+    'AgADeggAAmmyCFM': 'Californication 3x03 Verità e sciocchezze',  # 'Ep.' -> gruppo 61524
+    'AgADugcAAmmyEFM': 'Californication 3x04 Talenti sprecati',  # 'Ep.' -> gruppo 61525
+    'AgADuwcAAmmyEFM': 'Californication 3x05 Perdigiorno',  # 'Ep.' -> gruppo 61526
+    'AgADvAcAAmmyEFM': 'Californication 3x06 Quarta parete',  # 'Ep.' -> gruppo 61527
+    'AgADvgcAAmmyEFM': 'Californication 3x07 Così stanno le cose',  # 'Ep.' -> gruppo 61528
+    'AgADvwcAAmmyEFM': "Californication 3x08 L'appartamento",  # 'Ep.' -> gruppo 61529
+    'AgADwAcAAmmyEFM': 'Californication 3x09 Il cattivo maestro',  # 'Ep.' -> gruppo 61530
+    'AgADwQcAAmmyEFM': 'Californication 3x10 Un inferno di città',  # 'Ep.' -> gruppo 61531
+    'AgADwgcAAmmyEFM': 'Californication 3x11 Andirivieni',  # 'Ep.' -> gruppo 61532
+    'AgADwwcAAmmyEFM': 'Californication 3x12 Mea Culpa',  # 'Ep.' -> gruppo 61533
+    'AgADNQgAAhC0EVM': 'Californication 4x01 Messo al bando',  # 'Ep.' -> gruppo 61535
+    'AgADOAgAAhC0EVM': 'Californication 4x02 Soluzione suicida',  # 'Ep.' -> gruppo 61536
+    'AgADOggAAhC0EVM': 'Californication 4x03 Casa dolce casa',  # 'Ep.' -> gruppo 61537
+    'AgADPAgAAhC0EVM': 'Californication 4x04 Roba da scimmie',  # 'Ep.' -> gruppo 61538
+    'AgADPQgAAhC0EVM': 'Californication 4x05 Fermo immagine',  # 'Ep.' -> gruppo 61539
+    'AgADPwgAAhC0EVM': 'Californication 4x06 Avvocati, pistole e soldi',  # 'Ep.' -> gruppo 61540
+    'AgADVQgAAhC0GVM': 'Californication 4x07 Il nuovo avvocato',  # 'Ep.' -> gruppo 61541
+    'AgADVggAAhC0GVM': 'Californication 4x08 Ciak, si gira!',  # 'Ep.' -> gruppo 61542
+    'AgADrAUAAqaeKFM': "Californication 4x09 Un'altra giornata perfetta",  # 'Ep.' -> gruppo 61543
+    'AgADrgUAAqaeKFM': 'Californication 4x10 Il processo',  # 'Ep.' -> gruppo 61544
+    'AgADsAUAAqaeKFM': "Californication 4x11 L'ultima cena",  # 'Ep.' -> gruppo 61545
+    'AgADsQUAAqaeKFM': 'Californication 4x12 ...E giustizia per tutti',  # 'Ep.' -> gruppo 61546
+    'AgAD2wUAAqaeKFM': 'Californication 5x01 New York-Los Angeles',  # 'Ep.' -> gruppo 61548
+    'AgADrgkAAqaeMFM': 'Californication 5x02 Samurai Apocalypse',  # 'Ep.' -> gruppo 61549
+    'AgADtwgAAmzYQVM': 'Californication 5x03 Una tata molto speciale',  # 'Ep.' -> gruppo 61550
+    'AgADshIAAjPs6FI': 'Californication 5x04 Una cena piccante',  # 'Ep.' -> gruppo 61551
+    'AgADwggAAmzYQVM': 'Californication 5x05 La ronda',  # 'Ep.' -> gruppo 61553
+    'AgADyQgAAmzYQVM': "Californication 5x06 Canzone d'amore",  # 'Ep.' -> gruppo 61554
+    'AgADGAgAAp-DaVM': 'Californication 5x07 Vecchie abitudini',  # 'Ep.' -> gruppo 61555
+    'AgADQQgAAp-DaVM': 'Californication 5x08 La sceneggiatura di Tyler',  # 'Ep.' -> gruppo 61556
+    'AgADYQgAAp-DaVM': 'Californication 5x09 Viva il cinema',  # 'Ep.' -> gruppo 61557
+    'AgADZAgAAp-DaVM': 'Californication 5x10 Tradimenti',  # 'Ep.' -> gruppo 61558
+    'AgADIAkAAp-DaVM': 'Californication 5x11 Festa a sorpresa',  # 'Ep.' -> gruppo 61559
+    'AgADMAkAAp-DaVM': "Californication 5x12 L'inferno non è poi così male",  # 'Ep.' -> gruppo 61560
+    'AgADPAkAAp-DaVM': 'Californication 6x01 Imperdonabile',  # 'Ep.' -> gruppo 61562
+    'AgAD5wgAAp-DcVM': 'Californication 6x02 Terapia di gruppo',  # 'Ep.' -> gruppo 61563
+    'AgAD6QgAAp-DcVM': 'Californication 6x03 Morte di una rockstar',  # 'Ep.' -> gruppo 61564
+    'AgADkwkAAp-DcVM': 'Californication 6x04 A rotta di collo',  # 'Ep.' -> gruppo 61565
+    'AgADlAkAAp-DcVM': 'Californication 6x05 Rock e un posto scomodo',  # 'Ep.' -> gruppo 61566
+    'AgADlQkAAp-DcVM': 'Californication 6x06 Tra le nuvole',  # 'Ep.' -> gruppo 61567
+    'AgADIAgAAp-DeVM': 'Californication 6x07 The dope show',  # 'Ep.' -> gruppo 61568
+    'AgADxQgAAhIpcFM': 'Californication 6x08 Tutti bravi a criticare',  # 'Ep.' -> gruppo 61569
+    'AgADDQcAAhIpgFM': 'Californication 6x09 Il ritorno di Eddie Nero',  # 'Ep.' -> gruppo 61570
+    'AgADFgcAAhIpgFM': 'Californication 6x10 Fede Cieca',  # 'Ep.' -> gruppo 61571
+    'AgADrBIAAjPs6FI': 'Californication 6x11 Redimere Atticus',  # 'Ep.' -> gruppo 61572
+    'AgADrRIAAjPs6FI': 'Californication 6x12 Mi libererò dai miei mostri',  # 'Ep.' -> gruppo 61573
+    'AgADLwgAAolKgVM': 'Californication 7x01 Levon',  # 'Ep.' -> gruppo 61575
+    'AgADVwkAAolKiVM': 'Californication 7x02 Julia',  # 'Ep.' -> gruppo 61576
+    'AgADZAkAAolKiVM': 'Californication 7x03 Tale padre tale figlio',  # 'Ep.' -> gruppo 61577
+    'AgADaQkAAolKiVM': 'Californication 7x04 Membri',  # 'Ep.' -> gruppo 61578
+    'AgADMgcAAtOIoVM': "Californication 7x05 L'iniziazione",  # 'Ep.' -> gruppo 61579
+    'AgADMwcAAtOIoVM': "Californication 7x06 Calcio d'inizio",  # 'Ep.' -> gruppo 61580
+    'AgADvwoAAoCd2FE': 'Californication 7x07 Sorridi',  # 'Ep.' -> gruppo 61581
+    'AgADNhIAAjPs6FI': 'Californication 7x12',  # 'Ep.' -> gruppo 61586
+    'AgADeAgAAjsKmFI': 'I segreti di Twin Peaks (1941) 2x11 Pallottola mascherata',  # 'Ep.' -> gruppo 62756
+    'AgADewgAAjsKmFI': 'I segreti di Twin Peaks (1941) 2x12 La vedova nera',  # 'Ep.' -> gruppo 62757
+    'AgADiAgAAjsKmFI': 'I segreti di Twin Peaks (1941) 2x13 Scacco matto',  # 'Ep.' -> gruppo 62758
+    'AgADkQgAAjsKmFI': 'I segreti di Twin Peaks (1941) 2x14 Doppio gioco',  # 'Ep.' -> gruppo 62759
+    'AgADlwgAAjsKmFI': 'I segreti di Twin Peaks (1941) 2x15 Schiavi e padroni',  # 'Ep.' -> gruppo 62760
+    'AgADnAgAAjsKmFI': 'I segreti di Twin Peaks (1941) 2x16 La donna condannata',  # 'Ep.' -> gruppo 62761
+    'AgADoAgAAjsKmFI': 'I segreti di Twin Peaks (1941) 2x17 Ferite e cicatrici',  # 'Ep.' -> gruppo 62762
+    'AgADoggAAjsKmFI': "I segreti di Twin Peaks (1941) 2x18 Sulle ali dell'amore",  # 'Ep.' -> gruppo 62763
+    'AgADpQgAAjsKmFI': 'I segreti di Twin Peaks (1941) 2x19 Variazioni e relazioni',  # 'Ep.' -> gruppo 62764
+    'AgADqwgAAjsKmFI': 'I segreti di Twin Peaks (1941) 2x20 Il sentiero per la Loggia Nera',  # 'Ep.' -> gruppo 62765
+    'AgADrwgAAjsKmFI': 'I segreti di Twin Peaks (1941) 2x21 Miss Twin Peask',  # 'Ep.' -> gruppo 62766
+    'AgADQQwAAttVkFE': 'I segreti di Twin Peaks (1941) 2x22 Oltre la vita e la morte',  # 'Ep.' -> gruppo 62767
+    'AgADzAgAAjsKmFI': 'I segreti di Twin Peaks 3x02 Il ritorno - Le stelle ruotano e il tempo presenta se stesso',  # 'Ep.' -> gruppo 62770
+    'AgADzwgAAjsKmFI': 'I segreti di Twin Peaks 3x03 Il ritorno - Chiedi aiuto',  # 'Ep.' -> gruppo 62771
+    'AgAD0AgAAjsKmFI': 'I segreti di Twin Peaks 3x04 Il ritorno - ...riaffiorano molti ricordi',  # 'Ep.' -> gruppo 62772
+    'AgAD0QgAAjsKmFI': 'I segreti di Twin Peaks 3x05 Il ritorno - Fascicoli',  # 'Ep.' -> gruppo 62773
+    'AgAD6gkAAjsKoFI': 'I segreti di Twin Peaks 3x06 Il ritorno - Non morire',  # 'Ep.' -> gruppo 62774
+    'AgADAQoAAjsKoFI': "I segreti di Twin Peaks 3x07 Il ritorno - C'è un cadavere eccome",  # 'Ep.' -> gruppo 62775
+    'AgADEAoAAjsKoFI': 'I segreti di Twin Peaks 3x08 Il ritorno - Hai da accendere?',  # 'Ep.' -> gruppo 62776
+    'AgADQwwAAttVkFE': 'I segreti di Twin Peaks 3x09 Il ritorno - Questa è la sedia',  # 'Ep.' -> gruppo 62777
+    'AgADLwoAAjsKoFI': "I segreti di Twin Peaks 3x10 Il ritorno - Laura è l'unica",  # 'Ep.' -> gruppo 62778
+    'AgADNQoAAjsKoFI': "I segreti di Twin Peaks 3x11 Il ritorno - C'è il fuoco nel posto in cui stai andando",  # 'Ep.' -> gruppo 62779
+    'AgADNgoAAjsKoFI': "I segreti di Twin Peaks 3x12 Il ritorno - Let's rock",  # 'Ep.' -> gruppo 62780
+    'AgADZQgAAmm_oFI': 'I segreti di Twin Peaks 3x13 Il ritorno - Quale sarebbe la storia, Charlie?',  # 'Ep.' -> gruppo 62781
+    'AgADZwgAAmm_oFI': 'I segreti di Twin Peaks 3x14 Il ritorno - Siamo come il sognatore',  # 'Ep.' -> gruppo 62782
+    'AgADaAgAAmm_oFI': 'I segreti di Twin Peaks 3x15 Il ritorno - Paura di lasciarsi andare',  # 'Ep.' -> gruppo 62783
+    'AgADxgcAAmm_qFI': 'I segreti di Twin Peaks 3x16 Il ritorno - Senza bussare ha aperto la porta',  # 'Ep.' -> gruppo 62784
+    'AgADxwcAAmm_qFI': 'I segreti di Twin Peaks 3x17 Il ritorno - Il passato determina il futuro',  # 'Ep.' -> gruppo 62785
+    'AgADyAcAAmm_qFI': 'I segreti di Twin Peaks 3x18 Il ritorno - Qual è il tuo nome?  FINE',  # 'Ep.' -> gruppo 62786
+    'AgAD4wYAAvocgFE': "[Ep. Sub Ita] L'altra Grace - Alias Grace 1x06",  # '[Ep. Sub.' -> gruppo 69481
+    'AgADqggAAly_yVE': 'Uncle Grandpa 1x01-02',  # 'S01 EP01-02' -> gruppo 72431
+    'AgADuggAAly_yVE': 'Uncle Grandpa 1x03-04',  # 'S01 EP03-04' -> gruppo 72432
+    'AgADxQgAAly_yVE': 'Uncle Grandpa 1x05-06',  # 'S01 EP05-06' -> gruppo 72433
+    'AgADxggAAly_yVE': 'Uncle Grandpa 1x07-08',  # 'S01 EP07-08' -> gruppo 72434
+    'AgADyggAAly_yVE': 'Uncle Grandpa 1x09-10',  # 'S01 EP09-10' -> gruppo 72435
+    'AgAD5AgAAly_yVE': 'Uncle Grandpa 1x11-12',  # 'S01 EP11-12' -> gruppo 72436
+    'AgADCAkAAly_yVE': 'Uncle Grandpa 1x13-14',  # 'S01 EP13-14' -> gruppo 72437
+    'AgADnAkAAly_0VE': 'Uncle Grandpa 1x15-16',  # 'S01 EP15-16' -> gruppo 72438
+    'AgADnQkAAly_0VE': 'Uncle Grandpa 1x17-18',  # 'S01 EP17-18' -> gruppo 72439
+    'AgADxQsAAtNM0FE': 'Uncle Grandpa 1x19-20',  # 'S01 EP19-20' -> gruppo 72440
+    'AgAD2AsAAtNM0FE': 'Uncle Grandpa 1x21-22',  # 'S01 EP21-22' -> gruppo 72441
+    'AgADDwwAAtNM0FE': 'Uncle Grandpa 1x23-24',  # 'S01 EP23-24' -> gruppo 72442
+    'AgADFwwAAtNM0FE': 'Uncle Grandpa 1x25-26',  # 'S01 EP25-26' -> gruppo 72443
+    'AgAD3QwAAnRW2VA': 'Uncle Grandpa 1x27',  # 'S01 EP27' -> gruppo 72444
+    'AgAD4QwAAnRW2VA': 'Uncle Grandpa 1x28',  # 'S01 EP28' -> gruppo 72445
+    'AgAD5QwAAnRW2VA': 'Uncle Grandpa 1x29',  # 'S01 EP29' -> gruppo 72446
+    'AgAD6gwAAnRW2VA': 'Uncle Grandpa 1x30',  # 'S01 EP30' -> gruppo 72447
+    'AgAD6wwAAnRW2VA': 'Uncle Grandpa 1x31',  # 'S01 EP31' -> gruppo 72448
+    'AgAD7wwAAnRW2VA': 'Uncle Grandpa 1x32',  # 'S01 EP32' -> gruppo 72449
+    'AgAD8QwAAnRW2VA': 'Uncle Grandpa 1x33',  # 'S01 EP33' -> gruppo 72450
+    'AgAD8wwAAnRW2VA': 'Uncle Grandpa 1x34',  # 'S01 EP34' -> gruppo 72451
+    'AgAD-gwAAnRW2VA': 'Uncle Grandpa 1x35',  # 'S01 EP35' -> gruppo 72452
+    'AgAD_gwAAnRW2VA': 'Uncle Grandpa 1x36',  # 'S01 EP36' -> gruppo 72453
+    'AgADAg0AAnRW2VA': 'Uncle Grandpa 1x37',  # 'S01 EP37' -> gruppo 72454
+    'AgADCg0AAnRW2VA': 'Uncle Grandpa 1x38',  # 'S01 EP38' -> gruppo 72455
+    'AgADCw0AAnRW2VA': 'Uncle Grandpa 1x39',  # 'S01 EP39' -> gruppo 72456
+    'AgADDA0AAnRW2VA': 'Uncle Grandpa 1x40',  # 'S01 EP40' -> gruppo 72457
+    'AgADDw0AAnRW2VA': 'Uncle Grandpa 1x41-42',  # 'S01 EP41-42' -> gruppo 72458
+    'AgADEA0AAnRW2VA': 'Uncle Grandpa 1x43',  # 'S01 EP43' -> gruppo 72459
+    'AgADEQ0AAnRW2VA': 'Uncle Grandpa 1x44',  # 'S01 EP44' -> gruppo 72460
+    'AgADEg0AAnRW2VA': 'Uncle Grandpa 1x45',  # 'S01 EP45' -> gruppo 72461
+    'AgADFw0AAnRW2VA': 'Uncle Grandpa 1x46',  # 'S01 EP46' -> gruppo 72462
+    'AgADGg0AAnRW2VA': 'Uncle Grandpa 1x47',  # 'S01 EP47' -> gruppo 72463
+    'AgADHg0AAnRW2VA': 'Uncle Grandpa 1x48',  # 'S01 EP48' -> gruppo 72464
+    'AgADHw0AAnRW2VA': 'Uncle Grandpa 1x49',  # 'S01 EP49' -> gruppo 72465
+    'AgADKA0AAnRW2VA': 'Uncle Grandpa 1x50',  # 'S01 EP50' -> gruppo 72466
+    'AgADLA0AAnRW2VA': 'Uncle Grandpa 1x51',  # 'S01 EP51' -> gruppo 72467
+    'AgADMQ0AAnRW2VA': 'Uncle Grandpa 1x52',  # 'S01 EP52' -> gruppo 72468
+    'AgADfAoAAkHK8VA': 'Uncle Grandpa 2x01',  # 'S02 EP01' -> gruppo 72470
+    'AgADfQoAAkHK8VA': 'Uncle Grandpa 2x02',  # 'S02 EP02' -> gruppo 72471
+    'AgADfgoAAkHK8VA': 'Uncle Grandpa 2x03',  # 'S02 EP03' -> gruppo 72472
+    'AgADfwoAAkHK8VA': 'Uncle Grandpa 2x04',  # 'S02 EP04' -> gruppo 72473
+    'AgADgwoAAkHK8VA': 'Uncle Grandpa 2x05',  # 'S02 EP05' -> gruppo 72474
+    'AgADhwoAAkHK8VA': 'Uncle Grandpa 2x06',  # 'S02 EP06' -> gruppo 72475
+    'AgADiAoAAkHK8VA': 'Uncle Grandpa 2x07',  # 'S02 EP07' -> gruppo 72476
+    'AgADiQoAAkHK8VA': 'Uncle Grandpa 2x08',  # 'S02 EP08' -> gruppo 72477
+    'AgADigoAAkHK8VA': 'Uncle Grandpa 2x09',  # 'S02 EP09' -> gruppo 72478
+    'AgADiwoAAkHK8VA': 'Uncle Grandpa 2x10',  # 'S02 EP10' -> gruppo 72479
+    'AgADshMAAlzuuVI': 'Calimero - Sigla',  # 'Sigla' -> gruppo 73401
+    'AgADahQAAlzuuVI': 'Calimero - Sigla finale',  # 'Sigla finale' -> gruppo 73454
+    'AgADOBQAAv9SsFI': 'Supa strikas (2008) Stagione 4 Stagione 4 Episodio 1 , 2 e 3',  # 'Stagione 4 ep.1, 2 e 3' -> gruppo 78104
+    'AgADShQAAv9SsFI': 'Supa strikas (2008) Stagione 4 Stagione 4 Episodio 4 , 5 e 6',  # 'Stagione 4 ep.4, 5 e 6' -> gruppo 78105
+    'AgADURQAAv9SsFI': 'Supa strikas (2008) Stagione 4 Stagione 4 Episodio 7 , 8 e 9',  # 'Stagione 4 ep.7, 8 e 9' -> gruppo 78106
+    'AgAD9RAAAjho8VE': 'Scissor Seven - Ova 1',  # 'Ova 1' -> gruppo 78467
+    'AgAD9hAAAjho8VE': 'Scissor Seven - Ova 2',  # 'Ova 2' -> gruppo 78468
+    'AgAD-BAAAjho8VE': 'Scissor Seven - Ova 3',  # 'Ova 3' -> gruppo 78469
+    'AgAD-RAAAjho8VE': 'Scissor Seven - Ova 4',  # 'Ova 4' -> gruppo 78470
+    'AgADHhQAAvi1cVI': 'Scissor Seven - Ova 1',  # 'Ova 1' -> gruppo 78515
+    'AgADHxQAAvi1cVI': 'Scissor Seven - Ova 2',  # 'Ova 2' -> gruppo 78516
+    'AgADIBQAAvi1cVI': 'Scissor Seven - Ova 3',  # 'Ova 3' -> gruppo 78517
+    'AgADIRQAAvi1cVI': 'Scissor Seven - Ova 4',  # 'Ova 4' -> gruppo 78518
+    'AgADYA8AAqh22FM': "Winx Club 2x01 - La Fenice D'ombra",  # "ST 2 EP 1 - La Fenice D'ombra" -> gruppo 80231
+    'AgADYg8AAqh22FM': 'Winx Club 2x02 - il ritorno delle Trix',  # 'ST 2 EP 2 - il ritorno delle Trix' -> gruppo 80232
+    'AgADYw8AAqh22FM': 'Winx Club 2x03 - Missione di salvataggio',  # 'ST 2 EP 3 - Missione di salvataggio' -> gruppo 80233
+    'AgADZA8AAqh22FM': 'Winx Club 2x04 - La principessa Améntia',  # 'ST 2 EP 4 - La principessa Améntia' -> gruppo 80234
+    'AgADZg8AAqh22FM': 'Winx Club 2x05 - Magico Bonding',  # 'ST 2 EP 5 - Magico Bonding' -> gruppo 80235
+    'AgADZQ8AAqh22FM': 'Winx Club 2x06 - il matrimonio di Brandon',  # 'ST 2 EP 6 - il matrimonio di Brandon' -> gruppo 80236
+    'AgADZw8AAqh22FM': 'Winx Club 2x07 - La pietra misteriosa',  # 'ST 2 EP 7 - La pietra misteriosa' -> gruppo 80237
+    'AgADaA8AAqh22FM': 'Winx Club 2x08 - il guasta feste',  # 'ST 2 EP 8 - il guasta feste' -> gruppo 80238
+    'AgADaQ8AAqh22FM': 'Winx Club 2x09 - il segreto del professor Avalon',  # 'ST 2 EP 9 - il segreto del professor Avalon' -> gruppo 80239
+    'AgADag8AAqh22FM': 'Winx Club 2x10 - La cripta del codice',  # 'ST 2 EP 10 - La cripta del codice' -> gruppo 80240
+    'AgADnQ0AAoCp2VM': 'Winx Club 2x11 - Corsa contro il tempo',  # 'ST 2 EP 11 - Corsa contro il tempo' -> gruppo 80241
+    'AgADng0AAoCp2VM': 'Winx Club 2x12 - Unite per la vittoria',  # 'ST 2 EP 12 - Unite per la vittoria' -> gruppo 80242
+    'AgADoA0AAoCp2VM': 'Winx Club 2x13 - La dama del ballo',  # 'ST 2 EP 13 - La dama del ballo' -> gruppo 80243
+    'AgADoQ0AAoCp2VM': 'Winx Club 2x14 - Battaglia sul pianeta Eraklyon',  # 'ST 2 EP 14 - Battaglia sul pianeta Eraklyon' -> gruppo 80244
+    'AgADog0AAoCp2VM': 'Winx Club 2x15 - Lo spettacolo continua',  # 'ST 2 EP 15 - Lo spettacolo continua' -> gruppo 80245
+    'AgADow0AAoCp2VM': 'Winx Club 2x16 - Hallowinx',  # 'ST 2 EP 16 - Hallowinx' -> gruppo 80246
+    'AgADqQ0AAoCp2VM': 'Winx Club 2x17 - Gemellaggio con le streghe',  # 'ST 2 EP 17 - Gemellaggio con le streghe' -> gruppo 80247
+    'AgADqw0AAoCp2VM': 'Winx Club 2x18 - Nel cuore di Torrenuvola',  # 'ST 2 EP 18 - Nel cuore di Torrenuvola' -> gruppo 80248
+    'AgADrQ0AAoCp2VM': "Winx Club 2x19 - La spia nell'ombra",  # "ST 2 EP 19 - La spia nell'ombra" -> gruppo 80249
+    'AgADsA0AAoCp2VM': 'Winx Club 2x20 - il villaggio delle Pixies',  # 'ST 2 EP 20 - il villaggio delle Pixies' -> gruppo 80250
+    'AgADsg0AAoCp2VM': 'Winx Club 2x21 - il potere del Charmix',  # 'ST 2 EP 21 - il potere del Charmix' -> gruppo 80251
+    'AgADtA0AAoCp2VM': 'Winx Club 2x22 - Wildland: la grande trappola',  # 'ST 2 EP 22 - Wildland: la grande trappola' -> gruppo 80252
+    'AgAD6w0AAoCp2VM': 'Winx Club 2x23 - il momento della verità',  # 'ST 2 EP 23 - il momento della verità' -> gruppo 80253
+    'AgAD7g0AAoCp2VM': 'Winx Club 2x24 - Prigioniera di Darkar',  # 'ST 2 EP 24 - Prigioniera di Darkar' -> gruppo 80254
+    'AgAD8A0AAoCp2VM': 'Winx Club 2x25 - Faccia a faccia con il nemico',  # 'ST 2 EP 25 - Faccia a faccia con il nemico' -> gruppo 80255
+    'AgAD-g0AAoCp2VM': 'Winx Club 2x26 - Le ceneri della Fenice',  # 'ST 2 EP 26 - Le ceneri della Fenice' -> gruppo 80256
+    'AgADiA4AAuIxEVA': 'Winx Club 3x01 - il ballo della principessa',  # 'ST 3 EP 1 - il ballo della principessa' -> gruppo 80261
+    'AgADig4AAuIxEVA': 'Winx Club 3x02 - il marchio di Valtor',  # 'ST 3 EP 2 - il marchio di Valtor' -> gruppo 80262
+    'AgADiw4AAuIxEVA': 'Winx Club 3x03 - La principessa e la bestia',  # 'ST 3 EP 3 - La principessa e la bestia' -> gruppo 80263
+    'AgADjA4AAuIxEVA': 'Winx Club 3x04 - Lo specchio della verità',  # 'ST 3 EP 4 - Lo specchio della verità' -> gruppo 80264
+    'AgADjQ4AAuIxEVA': 'Winx Club 3x05 - il mare della paura',  # 'ST 3 EP 5 - il mare della paura' -> gruppo 80265
+    'AgADjw4AAuIxEVA': 'Winx Club 3x06 - La scelta di Aisha',  # 'ST 3 EP 6 - La scelta di Aisha' -> gruppo 80266
+    'AgADkQ4AAuIxEVA': 'Winx Club 3x07 - La compagnia della luce',  # 'ST 3 EP 7 - La compagnia della luce' -> gruppo 80267
+    'AgADkA4AAuIxEVA': 'Winx Club 3x08 - Una sleale avversaria',  # 'ST 3 EP 8 - Una sleale avversaria' -> gruppo 80268
+    'AgADkg4AAuIxEVA': 'Winx Club 3x09 - il cuore e la spada',  # 'ST 3 EP 9 - il cuore e la spada' -> gruppo 80269
+    'AgADkw4AAuIxEVA': 'Winx Club 3x10 - Alfea sotto assedio',  # 'ST 3 EP 10 - Alfea sotto assedio' -> gruppo 80270
+    'AgADlA4AAuIxEVA': 'Winx Club 3x11 - Trappola per fate',  # 'ST 3 EP 11 - Trappola per fate' -> gruppo 80271
+    'AgADlQ4AAuIxEVA': 'Winx Club 3x12 - Le lacrime del salice nero',  # 'ST 3 EP 12 - Le lacrime del salice nero' -> gruppo 80272
+    'AgADlw4AAuIxEVA': "Winx Club 3x13 - Un ultimo battito d'ali",  # "ST 3 EP 13 - Un ultimo battito d'ali" -> gruppo 80273
+    'AgADmg4AAuIxEVA': 'Winx Club 3x14 - Furia!',  # 'ST 3 EP 14 - Furia!' -> gruppo 80274
+    'AgADmw4AAuIxEVA': "Winx Club 3x15 - L'isola dei draghi",  # "ST 3 EP 15 - L'isola dei draghi" -> gruppo 80275
+    'AgADnA4AAuIxEVA': 'Winx Club 3x16 - Dalle ceneri',  # 'ST 3 EP 16 - Dalle ceneri' -> gruppo 80276
+    'AgADnQ4AAuIxEVA': 'Winx Club 3x17 - Nella tana del serpente',  # 'ST 3 EP 17 - Nella tana del serpente' -> gruppo 80277
+    'AgADng4AAuIxEVA': 'Winx Club 3x18 - Lo scrigno di Valtor',  # 'ST 3 EP 18 - Lo scrigno di Valtor' -> gruppo 80278
+    'AgAD6Q4AAuIxEVA': "Winx Club 3x19 - All'ultimo minuto",  # "ST 3 EP 19 - All'ultimo minuto" -> gruppo 80279
+    'AgAD6w4AAuIxEVA': 'Winx Club 3x20 - La carica delle Pixie',  # 'ST 3 EP 20 - La carica delle Pixie' -> gruppo 80280
+    'AgAD7Q4AAuIxEVA': 'Winx Club 3x21 - La torre rossa',  # 'ST 3 EP 21 - La torre rossa' -> gruppo 80281
+    'AgAD-A4AAuIxEVA': 'Winx Club 3x22 - il labirinto di cristallo',  # 'ST 3 EP 22 - il labirinto di cristallo' -> gruppo 80282
+    'AgADAw8AAuIxEVA': 'Winx Club 3x23 - La sfida dei maghi',  # 'ST 3 EP 23 - La sfida dei maghi' -> gruppo 80283
+    'AgADCw8AAuIxEVA': 'Winx Club 3x24 - La rivelazione delle streghe',  # 'ST 3 EP 24 - La rivelazione delle streghe' -> gruppo 80284
+    'AgADDQ8AAuIxEVA': "Winx Club 3x25 - L'ira dello Stregone",  # "ST 3 EP 25 - L'ira dello Stregone" -> gruppo 80285
+    'AgADEg8AAuIxEVA': 'Winx Club 3x26 - Un nuovo inizio',  # 'ST 3 EP 26 - Un nuovo inizio' -> gruppo 80286
+    'AgADGA8AAuIxEVA': 'Winx Club 4x01 - i cacciatori di fate',  # 'ST 4 EP 1 - i cacciatori di fate' -> gruppo 80290
+    'AgADIA8AAuIxEVA': "Winx Club 4x02 - L'albero della vita",  # "ST 4 EP 2 - L'albero della vita" -> gruppo 80291
+    'AgADIg8AAuIxEVA': "Winx Club 4x03 - L'ultima fata della terra",  # "ST 4 EP 3 - L'ultima fata della terra" -> gruppo 80292
+    'AgADIw8AAuIxEVA': 'Winx Club 4x04 - Love & Pet',  # 'ST 4 EP 4 - Love & Pet' -> gruppo 80293
+    'AgADJA8AAuIxEVA': 'Winx Club 4x05 - il regalo di Mitzi',  # 'ST 4 EP 5 - il regalo di Mitzi' -> gruppo 80294
+    'AgADJQ8AAuIxEVA': 'Winx Club 4x06 - Una fata in pericolo',  # 'ST 4 EP 6 - Una fata in pericolo' -> gruppo 80295
+    'AgADJg8AAuIxEVA': 'Winx Club 4x07 - Winx Believix',  # 'ST 4 EP 7 - Winx Believix' -> gruppo 80296
+    'AgADJw8AAuIxEVA': 'Winx Club 4x08 - il cerchio bianco',  # 'ST 4 EP 8 - il cerchio bianco' -> gruppo 80297
+    'AgADKA8AAuIxEVA': 'Winx Club 4x09 - Nebula',  # 'ST 4 EP 9 - Nebula' -> gruppo 80298
+    'AgADKQ8AAuIxEVA': 'Winx Club 4x10 - La canzone di Musa',  # 'ST 4 EP 10 - La canzone di Musa' -> gruppo 80299
+    'AgADKw8AAuIxEVA': 'Winx Club 4x11 - Winx Club per sempre!',  # 'ST 4 EP 11 - Winx Club per sempre!' -> gruppo 80300
+    'AgADLQ8AAuIxEVA': 'Winx Club 4x12 - Papà! Sono una fata!',  # 'ST 4 EP 12 - Papà!' -> gruppo 80301
+    'AgADLg8AAuIxEVA': "Winx Club 4x13 - L'attacco degli stregoni",  # "ST 4 EP 13 - L'attacco degli stregoni" -> gruppo 80302
+    'AgADMA8AAuIxEVA': 'Winx Club 4x14 - 7: il numero perfetto',  # 'ST 4 EP 14 - 7: il numero perfetto' -> gruppo 80303
+    'AgADMQ8AAuIxEVA': 'Winx Club 4x15 - Lezioni di magia',  # 'ST 4 EP 15 - Lezioni di magia' -> gruppo 80304
+    'AgADMw8AAuIxEVA': 'Winx Club 4x16 - Un mondo virtuale',  # 'ST 4 EP 16 - Un mondo virtuale' -> gruppo 80305
+    'AgADNA8AAuIxEVA': "Winx Club 4x17 - L'isola incantata",  # "ST 4 EP 17 - L'isola incantata" -> gruppo 80306
+    'AgADNQ8AAuIxEVA': 'Winx Club 4x18 - La furia della natura',  # 'ST 4 EP 18 - La furia della natura' -> gruppo 80307
+    'AgADPA8AAuIxEVA': 'Winx Club 4x19 - Nel regno di Diana',  # 'ST 4 EP 19 - Nel regno di Diana' -> gruppo 80308
+    'AgADNg8AAuIxEVA': 'Winx Club 4x20 - i doni del destino',  # 'ST 4 EP 20 - i doni del destino' -> gruppo 80309
+    'AgADPQ8AAuIxEVA': 'Winx Club 4x21 - La caverna di Sibylla',  # 'ST 4 EP 21 - La caverna di Sibylla' -> gruppo 80310
+    'AgADPg8AAuIxEVA': 'Winx Club 4x22 - La torre gelata',  # 'ST 4 EP 22 - La torre gelata' -> gruppo 80311
+    'AgADPw8AAuIxEVA': 'Winx Club 4x23 - La prova di Bloom',  # 'ST 4 EP 23 - La prova di Bloom' -> gruppo 80312
+    'AgADQA8AAuIxEVA': 'Winx Club 4x24 - il giorno della giustizia',  # 'ST 4 EP 24 - il giorno della giustizia' -> gruppo 80313
+    'AgADQQ8AAuIxEVA': 'Winx Club 4x25 - il segreto di Morgana',  # 'ST 4 EP 25 - il segreto di Morgana' -> gruppo 80314
+    'AgADQg8AAuIxEVA': 'Winx Club 4x26 - ghiaccio e fuoco',  # 'ST 4 EP 26 - ghiaccio e fuoco' -> gruppo 80315
+    'AgAD7g0AAqNyGFA': "Winx Club 5x01 - Minaccia dall'oceano",  # "ST 5 EP 1 - Minaccia dall'oceano" -> gruppo 80319
+    'AgAD-A0AAqNyGFA': "Winx Club 5x03 - L'ascesa di Tritannus",  # "ST 5 EP 3 - L'ascesa di Tritannus" -> gruppo 80320
+    'AgAD8A0AAqNyGFA': 'Winx Club 5x03 - Ritorno ad Alfea',  # 'ST 5 EP 3 - Ritorno ad Alfea' -> gruppo 80321
+    'AgAD_A0AAqNyGFA': 'Winx Club 5x04 - il libro Sirenix',  # 'ST 5 EP 4 - il libro Sirenix' -> gruppo 80322
+    'AgAD_Q0AAqNyGFA': 'Winx Club 5x05 - il magico Lilo',  # 'ST 5 EP 5 - il magico Lilo' -> gruppo 80323
+    'AgAD_g0AAqNyGFA': 'Winx Club 5x06 - Potere Harmonix',  # 'ST 5 EP 6 - Potere Harmonix' -> gruppo 80324
+    'AgADAQ4AAqNyGFA': 'Winx Club 5x07 - Le conchiglie luccicanti',  # 'ST 5 EP 7 - Le conchiglie luccicanti' -> gruppo 80325
+    'AgADAg4AAqNyGFA': 'Winx Club 5x08 - La melodia del rubino',  # 'ST 5 EP 8 - La melodia del rubino' -> gruppo 80326
+    'AgADBA4AAqNyGFA': "Winx Club 5x09 - La gemma dell'empatia",  # "ST 5 EP 9 - La gemma dell'empatia" -> gruppo 80327
+    'AgADCA4AAqNyGFA': 'Winx Club 5x10 - Natale ad Alfea',  # 'ST 5 EP 10 - Natale ad Alfea' -> gruppo 80328
+    'AgADCg4AAqNyGFA': 'Winx Club 5x11 - Le Trix in agguato',  # 'ST 5 EP 11 - Le Trix in agguato' -> gruppo 80329
+    'AgADDw4AAqNyGFA': 'Winx Club 5x12 - Prova di coraggio',  # 'ST 5 EP 12 - Prova di coraggio' -> gruppo 80330
+    'AgADFA4AAqNyGFA': 'Winx Club 5x13 - Le fate Sirenix',  # 'ST 5 EP 13 - Le fate Sirenix' -> gruppo 80331
+    'AgADFw4AAqNyGFA': "Winx Club 5x14 - il trono dell'imperatore",  # "ST 5 EP 14 - il trono dell'imperatore" -> gruppo 80332
+    'AgADGA4AAqNyGFA': 'Winx Club 5x15 - il pilastro della luce',  # 'ST 5 EP 15 - il pilastro della luce' -> gruppo 80333
+    'AgADGQ4AAqNyGFA': "Winx Club 5x16 - L'eclisse",  # "ST 5 EP 16 - L'eclisse" -> gruppo 80334
+    'AgADGg4AAqNyGFA': "Winx Club 5x17 - L'occhio che ispira le fate",  # "ST 5 EP 17 - L'occhio che ispira le fate" -> gruppo 80335
+    'AgADGw4AAqNyGFA': 'Winx Club 5x18 - il divoratore',  # 'ST 5 EP 18 - il divoratore' -> gruppo 80336
+    'AgADHA4AAqNyGFA': 'Winx Club 5x19 - Le balene del canto',  # 'ST 5 EP 19 - Le balene del canto' -> gruppo 80337
+    'AgADHw4AAqNyGFA': 'Winx Club 5x20 - Problemi sentimentali',  # 'ST 5 EP 20 - Problemi sentimentali' -> gruppo 80338
+    'AgADOw4AAqNyGFA': 'Winx Club 5x21 - Un appuntamento perfetto',  # 'ST 5 EP 21 - Un appuntamento perfetto' -> gruppo 80339
+    'AgADPQ4AAqNyGFA': 'Winx Club 5x22 - Ascolta il tuo cuore',  # 'ST 5 EP 22 - Ascolta il tuo cuore' -> gruppo 80340
+    'AgADPw4AAqNyGFA': 'Winx Club 5x23 - Sulle tracce di Politea',  # 'ST 5 EP 23 - Sulle tracce di Politea' -> gruppo 80341
+    'AgADQg4AAqNyGFA': "Winx Club 5x24 - il respiro dell'oceano",  # "ST 5 EP 24 - il respiro dell'oceano" -> gruppo 80342
+    'AgADRQ4AAqNyGFA': 'Winx Club 5x25 - Scontro epico',  # 'ST 5 EP 25 - Scontro epico' -> gruppo 80343
+    'AgADSA4AAqNyGFA': "Winx Club 5x26 - La fine dell'incubo",  # "ST 5 EP 26 - La fine dell'incubo" -> gruppo 80344
+    'AgAD_AwAAqNyIFA': "Winx Club 6x01 - L'ispirazione del Sirenix",  # "ST 6 EP 1 - L'ispirazione del Sirenix" -> gruppo 80348
+    'AgAD_QwAAqNyIFA': 'Winx Club 6x02 - Legendarium',  # 'ST 6 EP 2 - Legendarium' -> gruppo 80349
+    'AgAEDQACo3IgUA': 'Winx Club 6x03 - il collegio volante',  # 'ST 6 EP 3 - il collegio volante' -> gruppo 80350
+    'AgAD9wwAAqNyKFA': 'Winx Club 6x04 - il potere Bloomix',  # 'ST 6 EP 4 - il potere Bloomix' -> gruppo 80351
+    'AgAD-QwAAqNyKFA': 'Winx Club 6x05 - Golden auditorium',  # 'ST 6 EP 5 - Golden auditorium' -> gruppo 80352
+    'AgADAg0AAqNyKFA': 'Winx Club 6x06 - i mangiafuoco',  # 'ST 6 EP 6 - i mangiafuoco' -> gruppo 80353
+    'AgADCA0AAqNyKFA': 'Winx Club 6x07 - La biblioteca perduta',  # 'ST 6 EP 7 - La biblioteca perduta' -> gruppo 80354
+    'AgADCg0AAqNyKFA': "Winx Club 6x08 - L'attacco della sfinge",  # "ST 6 EP 8 - L'attacco della sfinge" -> gruppo 80355
+    'AgADCw0AAqNyKFA': 'Winx Club 6x09 - il tempio del drago verde',  # 'ST 6 EP 9 - il tempio del drago verde' -> gruppo 80356
+    'AgADDw0AAqNyKFA': 'Winx Club 6x10 - La serra di Alfea',  # 'ST 6 EP 10 - La serra di Alfea' -> gruppo 80357
+    'AgADEA0AAqNyKFA': 'Winx Club 6x11 - Sogni infranti',  # 'ST 6 EP 11 - Sogni infranti' -> gruppo 80358
+    'AgADjw0AAi-XKFA': 'Winx Club 6x12 - i figli della notte',  # 'ST 6 EP 12 - i figli della notte' -> gruppo 80359
+    'AgADFQ0AAqNyKFA': 'Winx Club 6x13 - La fata madrina',  # 'ST 6 EP 13 - La fata madrina' -> gruppo 80360
+    'AgADFw0AAqNyKFA': 'Winx Club 6x14 - Mythix',  # 'ST 6 EP 14 - Mythix' -> gruppo 80361
+    'AgADHA0AAqNyKFA': 'Winx Club 6x15 - il mistero di Calavera',  # 'ST 6 EP 15 - il mistero di Calavera' -> gruppo 80362
+    'AgADIQ0AAqNyKFA': "Winx Club 6x16 - L'invasione degli zombie",  # "ST 6 EP 16 - L'invasione degli zombie" -> gruppo 80363
+    'AgADIw0AAqNyKFA': 'Winx Club 6x17 - La maledizione di Fearwood',  # 'ST 6 EP 17 - La maledizione di Fearwood' -> gruppo 80364
+    'AgADNQ0AAqNyKFA': 'Winx Club 6x18 - il totem magico',  # 'ST 6 EP 18 - il totem magico' -> gruppo 80365
+    'AgADSg0AAqNyKFA': 'Winx Club 6x19 - Regina per un giorno',  # 'ST 6 EP 19 - Regina per un giorno' -> gruppo 80366
+    'AgADTQ0AAqNyKFA': 'Winx Club 6x20 - il banchetto di Solaria',  # 'ST 6 EP 20 - il banchetto di Solaria' -> gruppo 80367
+    'AgADTg0AAqNyKFA': 'Winx Club 6x21 - Un amore mostruoso',  # 'ST 6 EP 21 - Un amore mostruoso' -> gruppo 80368
+    'AgADUA0AAqNyKFA': 'Winx Club 6x22 - Music Cafè',  # 'ST 6 EP 22 - Music Cafè' -> gruppo 80369
+    'AgADUQ0AAqNyKFA': "Winx Club 6x23 - L'inno di Alfea",  # "ST 6 EP 23 - L'inno di Alfea" -> gruppo 80370
+    'AgADVA0AAqNyKFA': 'Winx Club 6x24 - Scontro fra campioni',  # 'ST 6 EP 24 - Scontro fra campioni' -> gruppo 80371
+    'AgADVQ0AAqNyKFA': 'Winx Club 6x25 - Acheron',  # 'ST 6 EP 25 - Acheron' -> gruppo 80372
+    'AgADXQ0AAqNyKFA': 'Winx Club 6x26 - Winx per sempre',  # 'ST 6 EP 26 - Winx per sempre' -> gruppo 80373
+    'AgADLAwAAreT2FE': 'Winx Club 7x01 - il parco naturale di Alfea',  # 'ST 7 EP 1 - il parco naturale di Alfea' -> gruppo 80375
+    'AgADLQwAAreT2FE': 'Winx Club 7x02 - Giovani fate crescono',  # 'ST 7 EP 2 - Giovani fate crescono' -> gruppo 80376
+    'AgADLgwAAreT2FE': 'Winx Club 7x03 - Butterflix',  # 'ST 7 EP 3 - Butterflix' -> gruppo 80377
+    'AgADLwwAAreT2FE': "Winx Club 7x04 - il primo colore dell'universo",  # "ST 7 EP 4 - il primo colore dell'universo" -> gruppo 80378
+    'AgADMAwAAreT2FE': 'Winx Club 7x05 - Un amico dal passato',  # 'ST 7 EP 5 - Un amico dal passato' -> gruppo 80379
+    'AgADMQwAAreT2FE': 'Winx Club 7x06 - Avventura su Lynphea',  # 'ST 7 EP 6 - Avventura su Lynphea' -> gruppo 80380
+    'AgADMgwAAreT2FE': 'Winx Club 7x07 - Attenti al magilupo',  # 'ST 7 EP 7 - Attenti al magilupo' -> gruppo 80381
+    'AgADMwwAAreT2FE': 'Winx Club 7x08 - Ritorno al medioevo',  # 'ST 7 EP 8 - Ritorno al medioevo' -> gruppo 80382
+    'AgADNQwAAreT2FE': 'Winx Club 7x09 - il gatto fatato',  # 'ST 7 EP 9 - il gatto fatato' -> gruppo 80383
+    'AgADNgwAAreT2FE': 'Winx Club 7x10 - Winx in trappola',  # 'ST 7 EP 10 - Winx in trappola' -> gruppo 80384
+    'AgADNwwAAreT2FE': 'Winx Club 7x11 - Missione nella Giungla',  # 'ST 7 EP 11 - Missione nella Giungla' -> gruppo 80385
+    'AgADOAwAAreT2FE': "Winx Club 7x12 - L'animale fatato di Tecna",  # "ST 7 EP 12 - L'animale fatato di Tecna" -> gruppo 80386
+    'AgADOgwAAreT2FE': "Winx Club 7x13 - il segreto dell'unicorno",  # "ST 7 EP 13 - il segreto dell'unicorno" -> gruppo 80387
+    'AgADOwwAAreT2FE': 'Winx Club 7x14 - potere Tynix',  # 'ST 7 EP 14 - potere Tynix' -> gruppo 80388
+    'AgADPAwAAreT2FE': 'Winx Club 7x15 - Le pietre magiche',  # 'ST 7 EP 15 - Le pietre magiche' -> gruppo 80389
+    'AgADPgwAAreT2FE': 'Winx Club 7x16 - Ritorno a Baia Paradiso',  # 'ST 7 EP 16 - Ritorno a Baia Paradiso' -> gruppo 80390
+    'AgADPwwAAreT2FE': 'Winx Club 7x17 - Viaggio in una goccia',  # 'ST 7 EP 17 - Viaggio in una goccia' -> gruppo 80391
+    'AgADQAwAAreT2FE': 'Winx Club 7x18 - il rapimento di Stella',  # 'ST 7 EP 18 - il rapimento di Stella' -> gruppo 80392
+    'AgADQgwAAreT2FE': "Winx Club 7x19 - L'arcobaleno di Magix",  # "ST 7 EP 19 - L'arcobaleno di Magix" -> gruppo 80393
+    'AgADRgwAAreT2FE': 'Winx Club 7x20 - Baby Winx',  # 'ST 7 EP 20 - Baby Winx' -> gruppo 80394
+    'AgADSgwAAreT2FE': 'Winx Club 7x21 - Pazzo, pazzo mondo',  # 'ST 7 EP 21 - Pazzo, pazzo mondo' -> gruppo 80395
+    'AgADTgwAAreT2FE': 'Winx Club 7x22 - il regno dei diamanti',  # 'ST 7 EP 22 - il regno dei diamanti' -> gruppo 80396
+    'AgADTwwAAreT2FE': 'Winx Club 7x23 - il cuore di Alfea',  # 'ST 7 EP 23 - il cuore di Alfea' -> gruppo 80397
+    'AgADUQwAAreT2FE': 'Winx Club 7x24 - La farfalla dorata',  # 'ST 7 EP 24 - La farfalla dorata' -> gruppo 80398
+    'AgADUwwAAreT2FE': 'Winx Club 7x25 - Un patto inatteso',  # 'ST 7 EP 25 - Un patto inatteso' -> gruppo 80399
+    'AgADVAwAAreT2FE': 'Winx Club 7x26 - il potere degli animali fatati',  # 'ST 7 EP 26 - il potere degli animali fatati' -> gruppo 80400
+    'AgADYRMAAqKdCFI': 'Winx Club 8x01 - La notte delle stelle',  # 'ST 8 EP 1 - La notte delle stelle' -> gruppo 80402
+    'AgADbxMAAqKdCFI': 'Winx Club 8x02 - il regno delle Lumen',  # 'ST 8 EP 2 - il regno delle Lumen' -> gruppo 80403
+    'AgADiBMAAqKdCFI': 'Winx Club 8x03 - Attacco al nucleo',  # 'ST 8 EP 3 - Attacco al nucleo' -> gruppo 80404
+    'AgADoBMAAqKdCFI': 'Winx Club 8x04 - Popstar!',  # 'ST 8 EP 4 - Popstar!' -> gruppo 80405
+    'AgADrRMAAqKdCFI': 'Winx Club 8x05 - il segreto di Orion',  # 'ST 8 EP 5 - il segreto di Orion' -> gruppo 80406
+    'AgADxhMAAqKdCFI': 'Winx Club 8x06 - La stella faro',  # 'ST 8 EP 6 - La stella faro' -> gruppo 80407
+    'AgAD3xMAAqKdCFI': 'Winx Club 8x07 - Trappola su Prometia',  # 'ST 8 EP 7 - Trappola su Prometia' -> gruppo 80408
+    'AgAD7xMAAqKdCFI': 'Winx Club 8x08 - Negli abissi di Andros',  # 'ST 8 EP 8 - Negli abissi di Andros' -> gruppo 80409
+    'AgADBRQAAqKdCFI': 'Winx Club 8x09 - La luce di Gorgol',  # 'ST 8 EP 9 - La luce di Gorgol' -> gruppo 80410
+    'AgADLRQAAqKdCFI': "Winx Club 8x10 - il potere dell'idra",  # "ST 8 EP 10 - il potere dell'idra" -> gruppo 80411
+    'AgADOhQAAqKdCFI': 'Winx Club 8x11 - il tesoro magico di Syderia',  # 'ST 8 EP 11 - il tesoro magico di Syderia' -> gruppo 80412
+    'AgADUxQAAqKdCFI': 'Winx Club 8x12 - Festa a sorpresa',  # 'ST 8 EP 12 - Festa a sorpresa' -> gruppo 80413
+    'AgADaRQAAqKdCFI': "Winx Club 8x13 - L'ombra di Valtor",  # "ST 8 EP 13 - L'ombra di Valtor" -> gruppo 80414
+    'AgADtAwAAu6HCFI': 'Winx Club 8x14 - La stella dei desideri',  # 'ST 8 EP 14 - La stella dei desideri' -> gruppo 80415
+    'AgADtQwAAu6HCFI': 'Winx Club 8x15 - Una nuova missione',  # 'ST 8 EP 15 - Una nuova missione' -> gruppo 80416
+    'AgADvgwAAu6HCFI': 'Winx Club 8x16 - La festa dello sparx',  # 'ST 8 EP 16 - La festa dello sparx' -> gruppo 80417
+    'AgADqwwAAu6HEFI': 'Winx Club 8x17 - il vestito della regina',  # 'ST 8 EP 17 - il vestito della regina' -> gruppo 80418
+    'AgADrgwAAu6HEFI': 'Winx Club 8x18 - La valle degli unicorni alati',  # 'ST 8 EP 18 - La valle degli unicorni alati' -> gruppo 80419
+    'AgADsQwAAu6HEFI': 'Winx Club 8x19 - La torre oltre le nuvole',  # 'ST 8 EP 19 - La torre oltre le nuvole' -> gruppo 80420
+    'AgADtAwAAu6HEFI': 'Winx Club 8x20 - il cuore verde di Lynphea',  # 'ST 8 EP 20 - il cuore verde di Lynphea' -> gruppo 80421
+    'AgADuQwAAu6HEFI': 'Winx Club 8x21 - La gara di ballo di Melody',  # 'ST 8 EP 21 - La gara di ballo di Melody' -> gruppo 80422
+    'AgADuwwAAu6HEFI': "Winx Club 8x22 - il segreto dell'armonia",  # "ST 8 EP 22 - il segreto dell'armonia" -> gruppo 80423
+    'AgADvwwAAu6HEFI': 'Winx Club 8x23 - Fra terra e mare',  # 'ST 8 EP 23 - Fra terra e mare' -> gruppo 80424
+    'AgADwwwAAu6HEFI': 'Winx Club 8x24 - Tra i ghiacci di Dyamond',  # 'ST 8 EP 24 - Tra i ghiacci di Dyamond' -> gruppo 80425
+    'AgADxQwAAu6HEFI': 'Winx Club 8x25 - La volpe bianca',  # 'ST 8 EP 25 - La volpe bianca' -> gruppo 80426
+    'AgADxwwAAu6HEFI': 'Winx Club 8x26 - Scritto nelle stelle',  # 'ST 8 EP 26 - Scritto nelle stelle' -> gruppo 80427
+    'AgADchcAAr-IgVM': 'Starblazers - Sigla iniziale',  # 'Sigla iniziale' -> gruppo 81349
+    'AgADnBcAAr-IgVM': 'Starblazers 2 - Sigla iniziale',  # 'Sigla iniziale' -> gruppo 81377
+    'AgADbBQAAgXheVM': 'Robottino - Sigla iniziale',  # 'Sigla iniziale' -> gruppo 81491
+    'AgADOBMAAoIIeFM': 'Super Kid - Sigla iniziale',  # 'Sigla iniziale' -> gruppo 81535
+    'AgADZwcAAsrPcVM': "L'Uomo Tigre - Sigla",  # 'Sigla' -> gruppo 81697
+    'AgADCAgAAkGTMFM': 'No Game No Life - Film',  # 'Film' -> gruppo 83828
+    'AgAD2AMAAmesSFA': 'No Game No Life - Oav 1',  # 'Oav 1' -> gruppo 83829
+    'AgAD2QMAAmesSFA': 'No Game No Life - Oav 2',  # 'Oav 2' -> gruppo 83830
+    'AgAD2gMAAmesSFA': 'No Game No Life - Oav 3',  # 'Oav 3' -> gruppo 83831
+    'AgAD2wMAAmesSFA': 'No Game No Life - Oav 4',  # 'Oav 4' -> gruppo 83832
+    'AgAD3AMAAmesSFA': 'No Game No Life - Oav 5',  # 'Oav 5' -> gruppo 83833
+    'AgAD3QMAAmesSFA': 'No Game No Life - Oav 6',  # 'Oav 6' -> gruppo 83834
+    'AgAD6RQAAuQKyVI': 'Dalla mia Finestra – Al di là del Mare (2023)',  # '' -> gruppo 91104
+    'AgADRhsAAhQtGVA': 'Time Bokan - Le Macchine del Tempo - Oav 1',  # 'Oav 1' -> gruppo 92521
+    'AgADWRsAAhQtGVA': 'Time Bokan - Le Macchine del Tempo - Oav 2',  # 'Oav 2' -> gruppo 92522
+    'AgADywMAAsSNiVM': 'Date a Live - Oav',  # 'Oav' -> gruppo 92815
+    'AgAD7QMAAsSNiVM': 'Date a Live - Ova',  # 'Ova' -> gruppo 92827
+    'AgADEQkAAlXs6FI': 'Date a Live - Spin Off - Parte 1',  # 'Parte 1' -> gruppo 92842
+    'AgADEgkAAlXs6FI': 'Date a Live - Spin Off - Parte 2',  # 'Parte 2' -> gruppo 92843
+}
+
 def nome_cartella_serie(serie: str, stagione: int) -> str:
     if stagione:
         return f"{serie} — Stagione {stagione}"
@@ -1247,6 +1835,9 @@ class Archivio:
         # Cartella riclassificata dei vecchi record senza topic,
         # calcolata una volta per record (46k storici).
         self._storico_cache: dict[int, str] = {}
+        # Titoli originali dei record corretti in memoria (id -> titolo
+        # salvato in stato.json), per non riscrivere lo stato.
+        self._titoli_originali: dict[int, str] = {}
         if self.percorso and self.percorso.exists():
             dati = json.loads(self.percorso.read_text(encoding="utf-8"))
             self.video = dati.get("video", [])
@@ -1260,8 +1851,23 @@ class Archivio:
             self.meta = dati.get("meta", {})
             self._prossimo_id = dati.get("prossimo_id", len(self.video) + 1)
             self._ripulisci_descrizioni_intere()
+        self._applica_correzioni_titoli()
         for riga in self.video:
             self._indicizza(riga)
+
+    def _applica_correzioni_titoli(self) -> None:
+        """Titolo vero ai 575 record storici dubbi, solo in memoria.
+
+        Vedi _CORREZIONI_TITOLI_STORICO: lo stato.json conserva il
+        titolo originale, salva() lo rimette prima di scrivere.
+        """
+        for riga in self.video:
+            corretto = _CORREZIONI_TITOLI_STORICO.get(
+                riga.get("file_unique_id") or "")
+            if corretto and riga.get("prima_frase") != corretto:
+                self._titoli_originali[riga["id"]] = (
+                    riga.get("prima_frase") or "")
+                riga["prima_frase"] = corretto
 
     def _indicizza(self, riga) -> None:
         self._per_id[riga["id"]] = riga
@@ -1307,9 +1913,27 @@ class Archivio:
                 self._sporco = True
 
     def salva(self) -> None:
-        """Scrive stato.json in modo atomico, solo se qualcosa è cambiato."""
+        """Scrive stato.json in modo atomico, solo se qualcosa è cambiato.
+
+        I titoli corretti in memoria (_CORREZIONI_TITOLI_STORICO)
+        tornano originali nello stato scritto: la correzione resta
+        reversibile e stato.json non viene riscritto coi nuovi titoli.
+        """
         if not self.percorso or not self._sporco:
             return
+        corretti = {}
+        for riga in self.video:
+            if riga["id"] in self._titoli_originali:
+                corretti[riga["id"]] = riga.get("prima_frase") or ""
+                riga["prima_frase"] = self._titoli_originali[riga["id"]]
+        try:
+            self._salva_su_disco()
+        finally:
+            for riga in self.video:
+                if riga["id"] in corretti:
+                    riga["prima_frase"] = corretti[riga["id"]]
+
+    def _salva_su_disco(self) -> None:
         dati = {
             "video": self.video,
             "ultimi_testi": self.ultimi_testi,

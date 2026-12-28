@@ -57,7 +57,13 @@ il vecchio Archivio storico) vengono riclassificati al volo in
 anime/cartoni/reality noti in `bot.py`, sigle e OVA trattati come
 film, titoli generici senza nome in `Da sistemare`); lo stato non
 viene riscritto e le cartelle dedicate (Simpson, Gundam, ecc.) non
-vengono fuse né toccate.
+vengono fuse né toccate. I 575 record dubbi rimasti (titoli generici
+`Ep.`/`Sigla` ed episodi con nome gruppo strano tipo `ST 2 EP 1`)
+sono stati risolti risalendo al messaggio originale nel gruppo e
+salendo ai messaggi precedenti fino alla scheda col nome vero: la
+mappa `_CORREZIONI_TITOLI_STORICO` in `bot.py` (chiave
+`file_unique_id`) applica il titolo corretto solo in memoria, così
+`Da sistemare` è vuota e lo stato conserva i titoli originali.
 
 In privato: **`/cartelle`** elenca le cartelle con il numero di video e
 pulsanti per sfogliare gli ultimi titoli di ciascuna; la ricerca resta

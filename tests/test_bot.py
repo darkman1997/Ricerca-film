@@ -1258,6 +1258,64 @@ class TestRiclassificazioneStorico(Base):
         self.assertEqual(self.archivio.categoria_video(riga),
                          "Film Horror")
 
+    def test_correzioni_titoli_575_solo_in_memoria(self):
+        # I 575 record dubbi risolti risalendo alla scheda nel gruppo:
+        # titolo vero in memoria, cartella giusta, ma stato.json
+        # conserva il titolo originale (correzione reversibile).
+        casi = [
+            ("AgADlAkAAt_x2FI", "Ep.",
+             "Californication 1x01 Sesso e letteratura", "Serie tv"),
+            ("AgADYA8AAqh22FM", "ST 2 EP 1 - La Fenice D'ombra",
+             "Winx Club 2x01 - La Fenice D'ombra", "Cartoni"),
+            ("AgADLwwAAu8b8VA", "Sigla",
+             "Il Mio Amico Patrasche - Sigla", "Film"),
+            ("AgADfgwAAl_rOVM", "Puntata ep 28 Puntata 29",
+             "Love Is in the Air Episodio 29", "Serie tv"),
+            ("AgADhgcAAqHrUFM", "¹07",
+             "La Signora in Rosa Episodio 107", "Serie tv"),
+        ]
+        with tempfile.TemporaryDirectory() as cartella:
+            percorso = Path(cartella) / "stato.json"
+            video = [{
+                "id": i + 1, "file_id": "vid", "file_unique_id": unique,
+                "prima_frase": vecchio, "categoria": "Senza cartella",
+                "thread_id": None, "gruppo_id": GRUPPO, "message_id": i,
+                "media_group_id": None, "data": T0,
+            } for i, (unique, vecchio, _, _) in enumerate(casi)]
+            percorso.write_text(json.dumps(
+                {"video": video, "prossimo_id": len(video) + 1}),
+                encoding="utf-8")
+            archivio = Archivio(percorso)
+            for riga, (_, _, atteso, cartella_attesa) in zip(
+                    archivio.video, casi):
+                self.assertEqual(riga["prima_frase"], atteso)
+                self.assertEqual(archivio.categoria_video(riga),
+                                 cartella_attesa, atteso)
+            # Ricerca e gruppi serie vedono il titolo corretto.
+            self.assertEqual(
+                len(archivio.cerca("californication")), 1)
+            nomi_serie = {g["serie"] for g in archivio.gruppi_serie()}
+            self.assertIn("Winx Club", nomi_serie)
+            # Salvataggio: su disco torna il titolo originale.
+            archivio._segna()
+            archivio.salva()
+            salvati = json.loads(
+                percorso.read_text(encoding="utf-8"))["video"]
+            self.assertEqual(
+                [r["prima_frase"] for r in salvati],
+                [vecchio for _, vecchio, _, _ in casi])
+            # E in memoria resta il titolo corretto.
+            self.assertEqual(archivio.video[0]["prima_frase"], casi[0][2])
+
+    def test_nomi_animati_aggiunti_coi_575(self):
+        for titolo, atteso in [
+                ("Supa Strikas Stagione 4 Episodio 1, 2 e 3", "Cartoni"),
+                ("Hulk e gli Agenti S.M.A.S.H. 1x01", "Cartoni"),
+                ("Given - Film", "Anime ita")]:
+            riga = self.storico(titolo, "n" + titolo[:4])
+            self.assertEqual(self.archivio.categoria_video(riga), atteso,
+                             titolo)
+
     def test_filtro_ricerca_per_cartella_riclassificata(self):
         self.storico("Lupin III 1x01", "f1")
         self.storico("Titanic (1997)", "f2")
