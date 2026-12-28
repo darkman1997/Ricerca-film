@@ -193,6 +193,47 @@ class TestIndicizzazione(Base):
         self.bot.gestisci_update(msg_video(data=T0 + 3600))
         self.assertEqual(self.archivio.ultimi()[0]["prima_frase"], "")
 
+    def test_scheda_foto_oltre_dieci_minuti_stesso_mittente(self):
+        # Caso reale 28/12/2026: scheda 10:52, video 11:05 (13 min).
+        self.bot.gestisci_update(msg_foto(data=T0))
+        self.bot.gestisci_update(msg_video(data=T0 + 780))
+        riga = self.archivio.ultimi()[0]
+        self.assertEqual(riga["prima_frase"], "Blue Cave (2024)")
+        self.assertEqual(riga.get("locandina"), "foto1")
+
+    def test_scheda_foto_oltre_finestra_altro_mittente_no(self):
+        self.bot.gestisci_update(msg_foto(mittente=ALTRO, data=T0))
+        self.bot.gestisci_update(msg_video(mittente=UTENTE, data=T0 + 780))
+        self.assertEqual(self.archivio.ultimi()[0]["prima_frase"], "")
+
+    def test_scheda_usata_non_si_riaggancia_oltre_finestra(self):
+        self.bot.gestisci_update(msg_foto(data=T0))
+        self.bot.gestisci_update(msg_video(unique="primo", data=T0 + 780))
+        self.bot.gestisci_update(msg_video(unique="secondo", data=T0 + 900))
+        frasi = {r["file_unique_id"]: r["prima_frase"]
+                 for r in self.archivio.ultimi()}
+        self.assertEqual(frasi["primo"], "Blue Cave (2024)")
+        self.assertEqual(frasi["secondo"], "")
+
+    def test_caption_scheda_aggiunta_con_modifica(self):
+        # Scheda foto senza caption, video subito dopo, poi la caption
+        # arriva con una modifica: il video prende il titolo vero.
+        foto = msg_foto(caption="", data=T0)
+        foto["message"]["message_id"] = 10
+        self.bot.gestisci_update(foto)
+        video = msg_video(unique="senza-titolo", data=T0 + 5)
+        video["message"]["message_id"] = 11
+        self.bot.gestisci_update(video)
+        self.assertEqual(self.archivio.ultimi()[0]["prima_frase"], "")
+        modifica = msg_foto(data=T0)
+        modifica["message"]["message_id"] = 10
+        modifica["message"]["edit_date"] = T0 + 120
+        self.bot.gestisci_update(
+            {"edited_message": modifica["message"]})
+        riga = self.archivio.ultimi()[0]
+        self.assertEqual(riga["prima_frase"], "Blue Cave (2024)")
+        self.assertEqual(riga.get("locandina"), "foto1")
+
     def test_caption_video_vince_sulla_foto_precedente(self):
         self.bot.gestisci_update(msg_foto(data=T0))
         self.bot.gestisci_update(msg_video(caption="Titolo vero.", data=T0 + 5))

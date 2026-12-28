@@ -1203,6 +1203,19 @@ def cartella_storico(riga) -> str:
 # stato.json, così la correzione è reversibile e lo stato non viene
 # riscritto. Sigle e OVA restano trattati come film (16/12/2026).
 _CORREZIONI_TITOLI_STORICO = {
+    # 10 record "Senza descrizione" (prima_frase vuota), risolti il
+    # 29/12/2026 dalla scheda vicina nel gruppo: caption aggiunta con
+    # una modifica dopo il video, o scheda oltre la finestra di 10 min.
+    'AgAD7wEAAtA_gEc': 'E noi come stronzi rimanemmo a guardare (2021)',  # '' id 23447
+    'AgAD6RQAAuQKyVI': 'Dalla mia Finestra – Al di là del Mare (2023)',  # '' id 41309
+    'AgADEA8AAvcquFM': 'THE SEED – IL SEME DEL MALE (2021)',  # '' id 87594
+    'AgAD7AwAAuRnqVM': "L'incantesimo del lago (1994)",  # '' id 90555
+    'AgADnR0AAigpIFI': 'Roofman (2025)',  # '' id 90564
+    'AgADJA8AAnjSEVc': 'Roberto Succo (2001)',  # '' id 90622
+    'AgADjAsAAnmB8FM': 'Giuseppe - Il re dei sogni (2000)',  # '' id 90942
+    'AgADSCIAAvwYgFE': 'Kurt & Courtney (1998)',  # '' id 90963
+    'AgADdhMAApZnoVA': 'Alien Abduction - Rapimenti alieni (2014)',  # '' id 90964
+    'AgADwh8AAiu4mFE': 'Ultimo - Tutto. Live a Tor Vergata (2026)',  # '' id 91040
     'AgADCQsAAtr9cFA': 'Time of Eve (Eve no Jikan) - Film',  # 'Film' -> gruppo 8249
     'AgADewsAAqwR6VI': 'Il mio eroe Topolino (2004)',  # 'Trama:' -> gruppo 10610
     'AgADgwsAAqwR6VI': 'Il mio eroe Pippo (2004)',  # 'Trama:' -> gruppo 10614
@@ -2418,11 +2431,46 @@ class Archivio:
             "locandina": locandina, "trama": estrai_trama(testo),
             "info": estrai_info_scheda(testo),
             "mittente_id": mittente_id, "message_id": message_id, "data": data,
+            "usata": False,
         }
         self._segna()
 
     def ultimo_testo(self, chat_id, thread_id=None):
         return self.ultimi_testi.get(self._chiave_testo(chat_id, thread_id))
+
+    def segna_scheda_usata(self, chat_id, thread_id=None) -> None:
+        scheda = self.ultimo_testo(chat_id, thread_id)
+        if scheda is not None and not scheda.get("usata"):
+            scheda["usata"] = True
+            self._segna()
+
+    def completa_senza_titolo(self, chat_id, thread_id, scheda) -> int:
+        """Titolo a un video senza nome indicizzato prima della modifica
+        della scheda: solo se il candidato è unico, stesso topic, subito
+        dopo la scheda (message_id e entro un'ora)."""
+        candidati = [
+            r for r in self.video
+            if r.get("gruppo_id") == chat_id
+            and r.get("thread_id") == thread_id
+            and not (r.get("prima_frase") or "").strip()
+            and (r.get("message_id") or 0) > (scheda.get("message_id") or 0)
+            and 0 <= (r.get("data") or 0) - (scheda.get("data_originale")
+                     or scheda.get("data") or 0) <= 3600
+        ]
+        if len(candidati) != 1 or not scheda.get("testo"):
+            return 0
+        riga = candidati[0]
+        riga["prima_frase"] = scheda["testo"]
+        if scheda.get("locandina"):
+            riga["locandina"] = scheda["locandina"]
+        if scheda.get("trama"):
+            riga["trama"] = scheda["trama"]
+        if scheda.get("info"):
+            riga["info"] = scheda["info"]
+        self._indicizza(riga)
+        self._invalida_cache()
+        self._segna()
+        return 1
 
     @staticmethod
     def _chiave_titolo(chat_id, thread_id, mittente_id) -> str:
@@ -2895,15 +2943,33 @@ class Bot:
             chat_id, messaggio.get("message_thread_id"))
         if not precedente:
             return ""
-        data_video = messaggio.get("date") or 0
-        if not (0 <= data_video - precedente["data"] <= self.finestra_secondi):
+        if not self._scheda_valida(precedente, messaggio):
             return ""
-        if self.richiedi_stesso_mittente:
-            mittente = self._mittente(messaggio)
-            if mittente is not None and precedente["mittente_id"] is not None \
-                    and mittente != precedente["mittente_id"]:
-                return ""
         return precedente["testo"]
+
+    def _scheda_valida(self, scheda, messaggio) -> bool:
+        """Scheda agganciabile al video: entro la finestra normale, o
+        entro 30 minuti se è una scheda foto non ancora usata dello
+        stesso mittente (caso reale 28/12/2026: scheda alle 10:52,
+        video alle 11:05, titolo perso). Oltre, o se già usata da un
+        altro video, niente: si attaccherebbe il titolo sbagliato."""
+        if not scheda or scheda.get("data") is None:
+            return False
+        scarto = (messaggio.get("date") or 0) - scheda["data"]
+        if not (0 <= scarto <= max(self.finestra_secondi, 1800)):
+            return False
+        mittente = self._mittente(messaggio)
+        stesso = (mittente is not None
+                  and scheda.get("mittente_id") is not None
+                  and mittente == scheda["mittente_id"])
+        if scarto <= self.finestra_secondi:
+            if self.richiedi_stesso_mittente and not stesso \
+                    and mittente is not None \
+                    and scheda.get("mittente_id") is not None:
+                return False
+            return True
+        return bool(scheda.get("locandina") and not scheda.get("usata")
+                    and stesso)
 
     def _chiave_mittente_titolo(self, messaggio):
         # Con stesso-mittente richiesto il titolo è per mittente; senza,
@@ -3001,9 +3067,7 @@ class Bot:
         categoria = self._categoria_per(messaggio, chat_id, tipo_chat)
         scheda = self.archivio.ultimo_testo(
             chat_id, messaggio.get("message_thread_id")) or {}
-        data_video = messaggio.get("date") or int(time.time())
-        if not (scheda.get("data") is not None
-                and 0 <= data_video - scheda["data"] <= self.finestra_secondi):
+        if not self._scheda_valida(scheda, messaggio):
             scheda = {}
         # Locandina/trama solo se la scheda è di QUESTO film: un video
         # con caption propria arrivato dopo la scheda di un altro film
@@ -3026,6 +3090,11 @@ class Bot:
             trama=scheda.get("trama"),
             info=scheda.get("info"),
         )
+        if scheda and not messaggio.get("caption"):
+            # Scheda consumata da questo video: un secondo video senza
+            # caption oltre la finestra non deve ereditare lo stesso titolo.
+            self.archivio.segna_scheda_usata(
+                chat_id, messaggio.get("message_thread_id"))
         # Se la caption è arrivata su un elemento dell'album, completa gli altri.
         if messaggio.get("caption"):
             self.archivio.completa_album(
@@ -3061,6 +3130,33 @@ class Bot:
                     chat_id, messaggio.get("message_thread_id"), chiave,
                     testo, messaggio.get("date") or int(time.time()))
 
+    def _gestisci_modifica_gruppo(self, messaggio, chat_id, mittente):
+        """Scheda/caption modificata nel gruppo, in silenzio.
+
+        La scheda modificata diventa la descrizione precedente (con la
+        data della modifica) e, se un video senza titolo è arrivato
+        subito dopo la scheda originale, lo completa.
+        """
+        caption = (messaggio.get("caption") or "").strip()
+        testo = (messaggio.get("text") or "").strip()
+        contenuto = caption or testo
+        if not contenuto or contenuto.startswith("/"):
+            return
+        thread_id = messaggio.get("message_thread_id")
+        originale = dict(messaggio)
+        originale["date"] = messaggio.get("date") or int(time.time())
+        self._ricorda_precedente(originale, chat_id, mittente, contenuto)
+        scheda = self.archivio.ultimo_testo(chat_id, thread_id) or {}
+        scheda = dict(scheda)
+        scheda["data_originale"] = messaggio.get("date") or scheda.get("data")
+        if self.archivio.completa_senza_titolo(chat_id, thread_id, scheda):
+            self.archivio.segna_scheda_usata(chat_id, thread_id)
+        # La finestra riparte dalla modifica per i video successivi.
+        scheda_corrente = self.archivio.ultimo_testo(chat_id, thread_id)
+        if scheda_corrente is not None and messaggio.get("edit_date"):
+            scheda_corrente["data"] = messaggio["edit_date"]
+            self.archivio._segna()
+
     # -- update -----------------------------------------------------------
     def gestisci_update(self, update: dict):
         callback = update.get("callback_query")
@@ -3068,6 +3164,13 @@ class Bot:
             self._gestisci_callback(callback)
             return
         messaggio = update.get("message")
+        modificato = False
+        if not messaggio:
+            # Caption aggiunta/modificata dopo (caso reale: scheda foto
+            # senza caption, video subito dopo, titolo aggiunto con una
+            # modifica): senza questo il video resta "Senza descrizione".
+            messaggio = update.get("edited_message")
+            modificato = messaggio is not None
         if not messaggio:
             return
         chat = messaggio.get("chat") or {}
@@ -3090,7 +3193,9 @@ class Bot:
                         chat_id, messaggio.get("message_thread_id"),
                         servizio["name"])
                     return
-            if self._file_video(messaggio):
+            if modificato:
+                self._gestisci_modifica_gruppo(messaggio, chat_id, mittente)
+            elif self._file_video(messaggio):
                 self._indicizza(messaggio, chat_id, tipo)
             elif testo and not testo.startswith("/") \
                     and not _PATTERN_CARTELLA.match(testo):
