@@ -7,7 +7,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from bot import (  # noqa: E402
     COMANDI, Archivio, Bot, esegui_sessione, imposta_menu_comandi,
-    analizza_episodio, etichetta_episodio, normalizza, prima_frase,
+    analizza_episodio, cartella_storico, etichetta_episodio, normalizza,
+    prima_frase,
 )
 
 GRUPPO = -100123
@@ -286,7 +287,9 @@ class TestRicerca(Base):
         self.assertIn("sendVideo", self.metodi())
         video = [p for m, p in self.chiamate if m == "sendVideo"][0]
         self.assertEqual(video["video"], "vid-v1")
-        self.assertEqual(video["caption"], "Il gatto sul tetto della città.")
+        # Senza topic: riclassificato in Film, mostrato in caption.
+        self.assertEqual(video["caption"],
+                         "Il gatto sul tetto della città.\n📁 Film")
 
     def test_ricerca_testo_libero_e_accenti(self):
         self.privato("citta gatto")
@@ -812,12 +815,14 @@ class TestCartelle(Base):
         self.assertEqual(self.archivio.cartelle(), [("Film Horror", 1)])
 
     def test_senza_thread_e_vecchi_record_senza_cartella(self):
+        # Senza topic = vecchio Archivio storico: niente più cartella
+        # "Senza cartella", i film singoli vanno in Film.
         self.bot.gestisci_update(msg_video(caption="Senza topic.", unique="x1"))
         self.archivio.video.append({
             "id": 99, "file_id": "f", "file_unique_id": "vecchio",
             "prima_frase": "Vecchio film", "gruppo_id": GRUPPO,
             "message_id": 1, "media_group_id": None, "data": T0})
-        self.assertEqual(self.archivio.cartelle(), [("Senza cartella", 2)])
+        self.assertEqual(self.archivio.cartelle(), [("Film", 2)])
 
     def test_marcatore_import_privato(self):
         self.privato("#cartella Anime sub ita")
@@ -907,7 +912,7 @@ class TestCartelle(Base):
         self.assertEqual(testi[-1], "⬅️ Indietro")
 
     def test_indietro_episodio_archivio_storico_torna_alla_serie(self):
-        # Episodi senza topic (Archivio storico): Indietro dal video
+        # Episodi senza topic (vecchio Archivio storico): Indietro dal video
         # deve tornare alla cartella serie, non alla home.
         for i in range(1, 5):
             self.bot.gestisci_update(msg_video(
@@ -1147,6 +1152,119 @@ class TestSerieStagioni(Base):
         self.assertEqual(
             nome_serie_canonico("KEN ILGUERRIERO - HOKUTO NO KEN", 1),
             ("Ken Il Guerriero", 1))
+
+class TestRiclassificazioneStorico(Base):
+    """Vecchi record senza topic: niente Archivio storico."""
+
+    def storico(self, titolo, unique, categoria=None, info=None):
+        self.archivio.salva_video(
+            file_id="vid-" + unique, file_unique_id=unique,
+            descrizione=titolo, frase_pronta=True, gruppo_id=GRUPPO,
+            message_id=1, media_group_id=None, data=T0,
+            categoria=categoria, info=info)
+        return self.archivio.video[-1]
+
+    def test_classificazione_base(self):
+        casi = [
+            ("I Puffi 1x01", "Cartoni"),
+            ("Lupin III 1x01", "Anime ita"),
+            ("Vampire Knight stagione 1 Ep.1", "Anime ita"),
+            ("Dr. House 1x01", "Serie tv"),
+            ("Titanic (1997)", "Film"),
+            ("Black Clover 1x01 SUB ITA", "Anime sub ita"),
+            ("Alta infedeltà ep.1", "Reality documentari ❤️"),
+            ("Intervista a Verissimo Puntata 10", "Reality documentari ❤️"),
+            ("Soy Luna 1x01", "Serie tv"),
+            ("Flor 42", "Serie tv"),
+            ("La Signora in Rosa 3", "Serie tv"),
+            ("Sword Art Online: The Movie (2017)", "Anime ita"),
+            ("Leroy e Stitch (2006)", "Cartoni"),
+            ("GATCHAMAN-SIGLA INIZIALE", "Film"),
+            ("Devilman OAV 01", "Film"),
+            ("Scary Movie 2", "Film"),
+            ("Sharknado 3", "Film"),
+            ("Gordian 15", "Anime ita"),
+            ("Ep.", "Da sistemare"),
+            ("Sigla", "Da sistemare"),
+            ("Film", "Da sistemare"),
+            ("¹07 108", "Da sistemare"),
+            # Serie dal vivo sottotitolata: non è un anime.
+            ("Vita da Strega 1x01 SUB ITA", "Serie tv"),
+            ("Robin Hood 1x01", "Serie tv"),
+            ("Batman (1989)", "Film"),
+            ("Batman TAS 1x01", "Cartoni"),
+        ]
+        for i, (titolo, atteso) in enumerate(casi):
+            riga = self.storico(titolo, f"st{i}")
+            self.assertEqual(self.archivio.categoria_video(riga), atteso,
+                             titolo)
+            self.assertEqual(cartella_storico(riga), atteso, titolo)
+
+    def test_topic_vero_non_toccato_e_dedicate_intatte(self):
+        # Chi ha un topic vero resta dov'è, anche se il titolo
+        # farebbe pensare a un'altra cartella.
+        riga = self.storico("I Puffi 1x01", "tp1", categoria="Serie tv")
+        self.assertEqual(self.archivio.categoria_video(riga), "Serie tv")
+        riga = self.storico("Dr. House 1x01", "tp2", categoria="I SIMPSON")
+        self.assertEqual(self.archivio.categoria_video(riga), "I SIMPSON")
+        riga = self.storico("Film horror uno", "tp3",
+                            categoria="Film Horror")
+        self.assertEqual(self.archivio.categoria_video(riga), "Film Horror")
+
+    def test_cartelle_senza_archivio_storico(self):
+        self.storico("I Puffi 1x01", "c1")
+        self.storico("Titanic (1997)", "c2")
+        self.storico("Ep.", "c3")
+        nomi = dict(self.archivio.cartelle())
+        self.assertNotIn("Senza cartella", nomi)
+        self.assertEqual(nomi, {"Cartoni": 1, "Film": 1,
+                                "Da sistemare": 1})
+        self.chiamate.clear()
+        self.bot.gestisci_update(msg_testo(
+            "/cartelle", chat_id=UTENTE, tipo="private", data=T0 + 100))
+        messaggio = [p for m, p in self.chiamate
+                     if m == "sendMessage"][0]
+        testi = [b[0]["text"] for b in
+                 messaggio["reply_markup"]["inline_keyboard"]]
+        self.assertFalse(any("Archivio storico" in t for t in testi))
+        self.assertTrue(any("Da sistemare" in t for t in testi))
+
+    def test_vecchio_pulsante_archivio_storico(self):
+        self.storico("Titanic (1997)", "v1")
+        self.chiamate.clear()
+        self.bot.gestisci_update({"callback_query": {
+            "id": "cb-vecchio", "from": {"id": UTENTE},
+            "data": "cartella:0:2",
+            "message": {"chat": {"id": UTENTE, "type": "private"}},
+        }})
+        messaggio = [p for m, p in self.chiamate
+                     if m == "sendMessage"][0]
+        self.assertIn("cartelle", messaggio["text"].lower())
+        indietro = self.bot._pulsante_indietro(origine=(0, 2))
+        self.assertEqual(indietro["callback_data"], "menu:cartelle")
+
+    def test_reinoltro_con_topic_aggiorna_categoria_registrata(self):
+        # La riclassificazione è solo di visualizzazione: se lo stesso
+        # video viene reinoltrato con un topic vero, la categoria
+        # salvata si aggiorna come prima.
+        riga = self.storico("Titanic (1997)", "r1")
+        self.assertEqual(self.archivio.categoria_video(riga), "Film")
+        self.archivio.salva_video(
+            file_id="vid-r1", file_unique_id="r1",
+            descrizione="Titanic (1997)", frase_pronta=True,
+            gruppo_id=GRUPPO, message_id=2, media_group_id=None,
+            data=T0 + 1, categoria="Film Horror", thread_id=30)
+        self.assertEqual(riga["categoria"], "Film Horror")
+        self.assertEqual(self.archivio.categoria_video(riga),
+                         "Film Horror")
+
+    def test_filtro_ricerca_per_cartella_riclassificata(self):
+        self.storico("Lupin III 1x01", "f1")
+        self.storico("Titanic (1997)", "f2")
+        risultati = self.archivio.cerca("lupin", categoria="Anime ita")
+        self.assertEqual(len(risultati), 1)
+        self.assertEqual(
+            self.archivio.cerca("lupin", categoria="Film"), [])
 
 
 if __name__ == "__main__":

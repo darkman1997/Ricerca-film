@@ -50,8 +50,14 @@ dove è stato pubblicato (`Serie tv`, `Film natalizi`, `Film Horror`,
 `Anime sub ita`, `Cartoni`…): il nome del topic viene catturato dai
 messaggi di servizio del forum; finché il nome non è noto la cartella
 si chiama provvisoriamente `Topic <id>` e si aggiorna da sola quando il
-nome arriva. I video senza topic (e quelli indicizzati prima di questa
-funzione) stanno in `Senza cartella`.
+nome arriva. I video senza topic (quelli indicizzati prima dei topic,
+il vecchio Archivio storico) vengono riclassificati al volo in
+`Film`, `Serie tv`, `Cartoni`, `Anime ita`, `Anime sub ita` o
+`Reality documentari ❤️` in base a titolo e nome serie (liste di
+anime/cartoni/reality noti in `bot.py`, sigle e OVA trattati come
+film, titoli generici senza nome in `Da sistemare`); lo stato non
+viene riscritto e le cartelle dedicate (Simpson, Gundam, ecc.) non
+vengono fuse né toccate.
 
 In privato: **`/cartelle`** elenca le cartelle con il numero di video e
 pulsanti per sfogliare gli ultimi titoli di ciascuna; la ricerca resta
